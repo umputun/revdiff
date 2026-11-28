@@ -95,14 +95,15 @@ const (
 	FileModified  FileStatus = "M"
 	FileDeleted   FileStatus = "D"
 	FileRenamed   FileStatus = "R"
+	FileCopied    FileStatus = "C"
 	FileUntracked FileStatus = "?"
 )
 
 // FileEntry represents a file with its change status from a VCS diff.
 type FileEntry struct {
 	Path    string     // file path relative to repo root
-	OldPath string     // rename origin, empty for non-renames
-	Status  FileStatus // file change status, empty for non-git renderers
+	OldPath string     // rename or copy source, empty otherwise
+	Status  FileStatus // file change status, empty for renderers that report none
 }
 
 // FileEntryPaths extracts just the paths from a slice of FileEntry.
