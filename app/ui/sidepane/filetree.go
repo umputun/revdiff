@@ -24,7 +24,7 @@ type FileTree struct {
 	unreviewed   bool                       // when true, show only files not marked reviewed
 	reviewed     map[string]string          // semantic diff fingerprint for files marked reviewed
 	fileStatuses map[string]diff.FileStatus // file change status from git, empty for non-git
-	oldPaths     map[string]string          // rename origin keyed by new path, empty for non-renames
+	oldPaths     map[string]string          // rename or copy source keyed by new path
 }
 
 // treeEntry represents a single line in the file tree display.
@@ -107,8 +107,8 @@ func (ft *FileTree) FileStatus(path string) diff.FileStatus {
 	return ft.fileStatuses[path]
 }
 
-// OldPath returns the rename origin for the given file path, or empty when the
-// file is not a rename or the path is unknown.
+// OldPath returns the rename or copy source for the given file path, or empty when
+// the file has none or the path is unknown.
 func (ft *FileTree) OldPath(path string) string {
 	return ft.oldPaths[path]
 }

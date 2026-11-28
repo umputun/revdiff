@@ -167,7 +167,7 @@ func (j *Jj) FileDiff(req FileDiffRequest) ([]DiffLine, error) {
 	normalized := j.synthesizeBinaryDiff(out)
 
 	// trailing divider only matters in compact mode; skip the probe in full-file mode.
-	// jj pairs a rename from the new path alone, but its old side lives at OldPath.
+	// jj pairs a rename or copy from the new path alone, but its old side lives at OldPath.
 	total := 0
 	if req.ContextLines > 0 && req.ContextLines < fullContextSentinel {
 		oldFile := req.Path
