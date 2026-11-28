@@ -185,22 +185,19 @@ func (j *Jj) FileDiff(req FileDiffRequest) ([]DiffLine, error) {
 //
 // Old-side resolution (mirrors diffRangeFlags):
 //   - ref empty              → "@-" (parent of the working-copy commit)
-//   - ref contains ".." or "..." → left operand (triple-dot checked first so A...B
+//   - ref contains "..."     → the merge base of both operands (checked first so A...B
 //     is not mis-split on the leading "..")
+//   - ref contains ".."      → left operand
 //   - single ref             → use as-is
-//
-// For triple-dot ranges the left operand is an approximation of the true old side
-// (the jj revset ancestors(A) & ancestors(B)); accurate enough for the informational
-// trailing-divider count.
 func (j *Jj) totalOldLines(ref, file string) int {
-	oldRef := ref
-	if left, _, ok := strings.Cut(ref, "..."); ok {
-		oldRef = left
+	oldRef, _, tripleDot := j.tripleDotFrom(ref)
+	if !tripleDot {
+		oldRef = ref
+		if left, _, cut := strings.Cut(ref, ".."); cut {
+			oldRef = left
+		}
+		oldRef = j.translateRef(oldRef)
 	}
-	if left, _, ok := strings.Cut(oldRef, ".."); ok {
-		oldRef = left
-	}
-	oldRef = j.translateRef(oldRef)
 	if oldRef == "" {
 		oldRef = "@-"
 	}
@@ -244,18 +241,8 @@ func (j *Jj) diffRangeFlags(ref string) []string {
 	}
 
 	// triple-dot first so "A...B" isn't mis-split on ".."
-	if left, right, ok := strings.Cut(ref, "..."); ok {
-		l := j.translateRef(left)
-		r := j.translateRef(right)
-		if r == "" {
-			r = "@"
-		}
-		if l == "" {
-			return []string{"--from", "root()", "--to", r}
-		}
-		// common ancestor revset: jj's equivalent of git's merge-base
-		merge := fmt.Sprintf("ancestors(%s) & ancestors(%s) & ~root()", l, r)
-		return []string{"--from", merge, "--to", r}
+	if from, to, ok := j.tripleDotFrom(ref); ok {
+		return []string{"--from", from, "--to", to}
 	}
 
 	if left, right, ok := strings.Cut(ref, ".."); ok {
@@ -271,6 +258,25 @@ func (j *Jj) diffRangeFlags(ref string) []string {
 	}
 
 	return []string{"--from", j.translateRef(ref), "--to", "@"}
+}
+
+// tripleDotFrom resolves an "A...B" ref to the revset of its merge base and its right
+// side. ok is false when ref has no "...". An empty left side diffs from root(), an
+// empty right side means @. heads() keeps only the newest common ancestor: without it
+// the revset holds every shared commit and jj refuses a --from that is not one revision.
+func (j *Jj) tripleDotFrom(ref string) (from, to string, ok bool) {
+	left, right, found := strings.Cut(ref, "...")
+	if !found {
+		return "", "", false
+	}
+	l, r := j.translateRef(left), j.translateRef(right)
+	if r == "" {
+		r = "@"
+	}
+	if l == "" {
+		return "root()", r, true
+	}
+	return fmt.Sprintf("heads(ancestors(%s) & ancestors(%s))", l, r), r, true
 }
 
 // translateRef converts git-style refs to jj revset syntax.
