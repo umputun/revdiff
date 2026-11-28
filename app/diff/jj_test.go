@@ -82,8 +82,8 @@ func TestJj_DiffRangeFlags(t *testing.T) {
 		{name: "HEAD range", ref: "HEAD~3..HEAD", want: []string{"--from", "@----", "--to", "@-"}},
 		{name: "left empty", ref: "..HEAD", want: []string{"--from", "root()", "--to", "@-"}},
 		{name: "right empty", ref: "main..", want: []string{"--from", "main", "--to", "@"}},
-		{name: "triple dot", ref: "main...feature", want: []string{"--from", "heads(ancestors(main) & ancestors(feature))", "--to", "feature"}},
-		{name: "triple dot right empty", ref: "main...", want: []string{"--from", "heads(ancestors(main) & ancestors(@))", "--to", "@"}},
+		{name: "triple dot", ref: "main...feature", want: []string{"--from", "latest(heads(ancestors(main) & ancestors(feature)))", "--to", "feature"}},
+		{name: "triple dot right empty", ref: "main...", want: []string{"--from", "latest(heads(ancestors(main) & ancestors(@)))", "--to", "@"}},
 		{name: "triple dot left empty", ref: "...feature", want: []string{"--from", "root()", "--to", "feature"}},
 	}
 	for _, tt := range tests {
@@ -827,6 +827,7 @@ func TestJj_TripleDotRange_MultiCommitSharedHistory(t *testing.T) {
 	}, entries)
 
 	assert.Equal(t, 20, j.totalOldLines("lft...rgt", "big.txt"), "old side is the fork point, not the left operand")
+	assert.Equal(t, 0, j.totalOldLines("...rgt", "big.txt"), "empty left diffs from root(), which has no file")
 
 	diffLines, err := j.FileDiff(FileDiffRequest{Ref: "lft...rgt", Path: "big.txt", ContextLines: 2})
 	require.NoError(t, err)
@@ -834,6 +835,38 @@ func TestJj_TripleDotRange_MultiCommitSharedHistory(t *testing.T) {
 	last := diffLines[len(diffLines)-1]
 	assert.Equal(t, ChangeDivider, last.ChangeType)
 	assert.Equal(t, "⋯ 13 lines ⋯", last.Content)
+}
+
+func TestJj_TripleDotRange_CrissCross(t *testing.T) {
+	dir := setupJjRepo(t)
+	j := NewJj(dir)
+
+	writeFile(t, dir, "base.txt", "b\n")
+	jjCmd(t, dir, "commit", "-m", "base", "--quiet")
+	jjCmd(t, dir, "bookmark", "create", "base", "-r", "@-", "--quiet")
+	writeFile(t, dir, "a.txt", "a\n")
+	jjCmd(t, dir, "commit", "-m", "a1", "--quiet")
+	jjCmd(t, dir, "bookmark", "create", "a1", "-r", "@-", "--quiet")
+	jjCmd(t, dir, "new", "base", "--quiet")
+	writeFile(t, dir, "b.txt", "b1\n")
+	jjCmd(t, dir, "commit", "-m", "b1", "--quiet")
+	jjCmd(t, dir, "bookmark", "create", "b1", "-r", "@-", "--quiet")
+	jjCmd(t, dir, "new", "a1", "b1", "-m", "left", "--quiet")
+	writeFile(t, dir, "l.txt", "l\n")
+	jjCmd(t, dir, "bookmark", "create", "lft", "-r", "@", "--quiet")
+	jjCmd(t, dir, "new", "b1", "a1", "-m", "right", "--quiet")
+	writeFile(t, dir, "r.txt", "r\n")
+	jjCmd(t, dir, "bookmark", "create", "rgt", "-r", "@", "--quiet")
+	jjCmd(t, dir, "new", "--quiet")
+
+	entries, err := j.ChangedFiles("lft...rgt", false)
+	require.NoError(t, err)
+	paths := make([]string, 0, len(entries))
+	for _, e := range entries {
+		paths = append(paths, e.Path)
+	}
+	assert.Contains(t, paths, "r.txt")
+	assert.NotContains(t, paths, "l.txt")
 }
 
 func TestJj_TotalOldLines_PunctuatedPath(t *testing.T) {

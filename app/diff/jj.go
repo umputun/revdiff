@@ -185,8 +185,8 @@ func (j *Jj) FileDiff(req FileDiffRequest) ([]DiffLine, error) {
 //
 // Old-side resolution (mirrors diffRangeFlags):
 //   - ref empty              → "@-" (parent of the working-copy commit)
-//   - ref contains "..."     → the merge base of both operands (checked first so A...B
-//     is not mis-split on the leading "..")
+//   - ref contains "..."     → the merge base of both operands, or root() for an empty
+//     left side (checked first so A...B is not mis-split on the leading "..")
 //   - ref contains ".."      → left operand
 //   - single ref             → use as-is
 func (j *Jj) totalOldLines(ref, file string) int {
@@ -262,8 +262,9 @@ func (j *Jj) diffRangeFlags(ref string) []string {
 
 // tripleDotFrom resolves an "A...B" ref to the revset of its merge base and its right
 // side. ok is false when ref has no "...". An empty left side diffs from root(), an
-// empty right side means @. heads() keeps only the newest common ancestor: without it
-// the revset holds every shared commit and jj refuses a --from that is not one revision.
+// empty right side means @. jj refuses a --from that is not one revision, so heads()
+// drops the older shared commits, and latest() picks one when a criss-cross history
+// leaves several merge bases, as git picks one of them.
 func (j *Jj) tripleDotFrom(ref string) (from, to string, ok bool) {
 	left, right, found := strings.Cut(ref, "...")
 	if !found {
@@ -276,7 +277,7 @@ func (j *Jj) tripleDotFrom(ref string) (from, to string, ok bool) {
 	if l == "" {
 		return "root()", r, true
 	}
-	return fmt.Sprintf("heads(ancestors(%s) & ancestors(%s))", l, r), r, true
+	return fmt.Sprintf("latest(heads(ancestors(%s) & ancestors(%s)))", l, r), r, true
 }
 
 // translateRef converts git-style refs to jj revset syntax.
