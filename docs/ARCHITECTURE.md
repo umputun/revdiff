@@ -95,8 +95,8 @@ to carry the rename origin:
   `git diff -M` reports the pair); `FileDiff` renders them the same way via `untrackedRenameDiff`.
   `Hg` never sets `OldPath` and ignores it
 - `Hg` — runs `hg diff --git`, parses unified diff output
-- `Jj` — runs `jj diff --git`, parses unified diff output; a `jj diff --summary` rename becomes one
-  `FileRenamed` entry with `OldPath`, and `FileDiff` needs only the new path to get the rename diff
+- `Jj` — runs `jj diff --git`, parses unified diff output; a `jj diff --summary` rename or copy becomes one
+  `FileRenamed` or `FileCopied` entry with `OldPath`, and `FileDiff` needs only the new path to get its diff
   (`OldPath` feeds the compact-mode old-side line count); git-style refs (HEAD, HEAD~N, A..B)
   translate to jj revsets via `--from`/`--to`. jj emits raw bytes for binary files, so
   `(*Jj).synthesizeBinaryDiff` rewrites such diffs with the git-style "Binary files … differ" marker

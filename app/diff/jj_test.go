@@ -127,6 +127,15 @@ func TestJj_ParseStatus(t *testing.T) {
 			},
 		},
 		{
+			name:  "copy is one entry with source",
+			input: "M a.txt\nC {a.txt => b.txt}\nC d/{ => sub}/x.txt\n",
+			want: []FileEntry{
+				{Path: "a.txt", Status: FileModified},
+				{Path: "b.txt", OldPath: "a.txt", Status: FileCopied},
+				{Path: "d/sub/x.txt", OldPath: "d/x.txt", Status: FileCopied},
+			},
+		},
+		{
 			name:  "empty",
 			input: "",
 			want:  nil,
@@ -472,6 +481,33 @@ func TestJj_ChangedFiles_Renamed(t *testing.T) {
 	pure, err := j.FileDiff(FileDiffRequest{Path: "f/mv.txt", OldPath: "e/mv.txt"})
 	require.NoError(t, err)
 	assert.Empty(t, pure)
+}
+
+func TestJj_ChangedFiles_Copied(t *testing.T) {
+	// a copy line was dropped, so the copied file was missing from the tree
+	dir := setupJjRepo(t)
+	j := NewJj(dir)
+
+	var sb strings.Builder
+	for i := 1; i <= 40; i++ {
+		fmt.Fprintf(&sb, "line %d\n", i)
+	}
+	writeFile(t, dir, "a.txt", sb.String())
+	jjCmd(t, dir, "describe", "-m", "init", "--quiet")
+	jjCmd(t, dir, "new", "-m", "copy", "--quiet")
+	writeFile(t, dir, "b.txt", sb.String())
+	writeFile(t, dir, "a.txt", sb.String()+"extra\n")
+
+	entries, err := j.ChangedFiles("", false)
+	require.NoError(t, err)
+	assert.Equal(t, []FileEntry{
+		{Path: "a.txt", Status: FileModified},
+		{Path: "b.txt", OldPath: "a.txt", Status: FileCopied},
+	}, entries)
+
+	lines, err := j.FileDiff(FileDiffRequest{Path: "b.txt", OldPath: "a.txt"})
+	require.NoError(t, err)
+	assert.Empty(t, lines)
 }
 
 func TestJj_FileDiff_RenamedCompactTrailingDivider(t *testing.T) {

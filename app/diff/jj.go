@@ -47,11 +47,12 @@ func (j *Jj) UntrackedFiles() ([]string, error) {
 }
 
 // jjSummaryRe matches lines from `jj diff --summary`, e.g. "M path/to/file".
-// Rename summary lines ("R {old => new}") are handled separately in parseSummary.
+// Rename and copy lines ("R {old => new}", "C {src => dst}") are handled separately in parseSummary.
 var jjSummaryRe = regexp.MustCompile(`^([MAD]) (.+)$`)
 
-// jjRenameRe matches a jj rename summary line: "R {old => new}" or "R prefix/{old => new}/suffix".
-var jjRenameRe = regexp.MustCompile(`^R (.+)$`)
+// jjRenameRe matches a jj rename or copy summary line: "R {old => new}" or
+// "C prefix/{src => dst}/suffix".
+var jjRenameRe = regexp.MustCompile(`^([RC]) (.+)$`)
 
 // jjRenameBraceRe extracts the "old => new" pair from a rename target, optionally
 // surrounded by a static path prefix and suffix. Either side may be empty when a file
@@ -59,7 +60,7 @@ var jjRenameRe = regexp.MustCompile(`^R (.+)$`)
 var jjRenameBraceRe = regexp.MustCompile(`^(.*)\{(.*) => (.*)\}(.*)$`)
 
 // statusToFileStatus maps a jj summary status letter to a FileStatus.
-// Renames ("R") are caller-handled, since their target carries both paths.
+// Renames ("R") and copies ("C") are caller-handled, since their target carries both paths.
 func (j *Jj) statusToFileStatus(status string) FileStatus {
 	switch FileStatus(status) {
 	case FileModified:
@@ -97,10 +98,13 @@ func (j *Jj) parseSummary(out string) []FileEntry {
 		if line == "" {
 			continue
 		}
-		// rename?
-		if m := jjRenameRe.FindStringSubmatch(line); m != nil && strings.HasPrefix(line, "R ") {
-			if oldPath, newPath, ok := j.expandRename(m[1]); ok {
-				entries = append(entries, FileEntry{Path: newPath, OldPath: oldPath, Status: FileRenamed})
+		if m := jjRenameRe.FindStringSubmatch(line); m != nil {
+			if oldPath, newPath, ok := j.expandRename(m[2]); ok {
+				status := FileRenamed
+				if m[1] == "C" {
+					status = FileCopied
+				}
+				entries = append(entries, FileEntry{Path: newPath, OldPath: oldPath, Status: status})
 				continue
 			}
 		}
@@ -163,7 +167,7 @@ func (j *Jj) FileDiff(req FileDiffRequest) ([]DiffLine, error) {
 	normalized := j.synthesizeBinaryDiff(out)
 
 	// trailing divider only matters in compact mode; skip the probe in full-file mode.
-	// jj pairs a rename from the new path alone, but its old side lives at OldPath.
+	// jj pairs a rename or copy from the new path alone, but its old side lives at OldPath.
 	total := 0
 	if req.ContextLines > 0 && req.ContextLines < fullContextSentinel {
 		oldFile := req.Path

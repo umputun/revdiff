@@ -95,14 +95,15 @@ const (
 	FileModified  FileStatus = "M"
 	FileDeleted   FileStatus = "D"
 	FileRenamed   FileStatus = "R"
+	FileCopied    FileStatus = "C"
 	FileUntracked FileStatus = "?"
 )
 
 // FileEntry represents a file with its change status from a VCS diff.
 type FileEntry struct {
 	Path    string     // file path relative to repo root
-	OldPath string     // rename origin, empty for non-renames
-	Status  FileStatus // file change status, empty for non-git renderers
+	OldPath string     // rename or copy source, empty otherwise
+	Status  FileStatus // file change status, empty for renderers that report none
 }
 
 // FileEntryPaths extracts just the paths from a slice of FileEntry.
@@ -115,11 +116,11 @@ func FileEntryPaths(entries []FileEntry) []string {
 }
 
 // FileDiffRequest carries the inputs FileDiff needs to render one file's diff.
-// OldPath is the rename origin (empty for non-renames); only the Git and Jj renderers consume it.
+// OldPath is the rename or copy source (empty otherwise); only the Git and Jj renderers consume it.
 type FileDiffRequest struct {
 	Ref          string
 	Path         string // new/current path
-	OldPath      string // rename origin; empty when not a rename
+	OldPath      string // rename or copy source; empty otherwise
 	Staged       bool
 	ContextLines int
 }

@@ -202,7 +202,7 @@ type FileTreeComponent interface {
 	TotalFiles() int
 	// FileStatus returns the git change status for the given file path.
 	FileStatus(path string) diff.FileStatus
-	// OldPath returns the rename origin for the given file path, empty for non-renames.
+	// OldPath returns the rename or copy source for the given file path, empty otherwise.
 	OldPath(path string) string
 	// FilterActive returns true when the file tree is showing only annotated files.
 	FilterActive() bool
@@ -293,7 +293,7 @@ const (
 // object, making the synchronization invariant explicit.
 type loadedFileState struct {
 	name             string                 // currently displayed file path
-	oldName          string                 // rename origin of the displayed file, empty for non-renames
+	oldName          string                 // rename or copy source of the displayed file, empty otherwise
 	lines            []diff.DiffLine        // parsed diff lines
 	highlighted      []string               // pre-computed highlighted content, parallel to lines
 	intraRanges      [][]worddiff.Range     // per-line intra-line word-diff ranges, parallel to lines
@@ -645,7 +645,7 @@ type Model struct {
 // fileLoadedMsg is sent when a file's diff has been loaded.
 type fileLoadedMsg struct {
 	file    string
-	oldName string // rename origin of the file, empty for non-renames
+	oldName string // rename or copy source of the file, empty otherwise
 	seq     uint64
 	lines   []diff.DiffLine
 	err     error
