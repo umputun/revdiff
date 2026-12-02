@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"fmt"
 	"log"
 	"maps"
@@ -465,6 +466,7 @@ func (m Model) handleFilesLoaded(msg filesLoadedMsg) (tea.Model, tea.Cmd) {
 			delete(m.reviewed.pending, path)
 		}
 	}
+	keep := cmp.Or(m.file.name, m.tree.SelectedFile()) // a failed load leaves only the tree naming its file
 	m.tree.Rebuild(entries)
 	// F is a no-op with one underlying file, so a filter left on there could never be switched
 	// off again; a reload can drop a multi-file review to one file, hence every load. Underlying
@@ -481,8 +483,8 @@ func (m Model) handleFilesLoaded(msg filesLoadedMsg) (tea.Model, tea.Cmd) {
 	if m.tree.UnreviewedFilterActive() {
 		m.tree.RefreshUnreviewedFilter()
 	}
-	if m.file.name != "" {
-		m.tree.SelectByPath(m.file.name)
+	if keep != "" {
+		m.tree.SelectByPath(keep)
 	}
 	m.file.singleFile = m.tree.TotalFiles() == 1
 	m.fitPanesToFileCount()
@@ -534,6 +536,8 @@ func (m *Model) clearLoadedFile() {
 		m.cancelAnnotation()
 	}
 	m.clearSearch()
+	m.nav.diffCursor = 0
+	m.annot.cursorOnAnnotation = false
 	m.file.mdTOC = nil
 	m.file.name = ""
 	m.file.loadErr = nil

@@ -2422,6 +2422,7 @@ func TestModel_FileLoadErrorDropsDisplayedFile(t *testing.T) {
 	diffs := map[string][]diff.DiffLine{"a.go": lines, "b.go": lines}
 	failB := func(t *testing.T, m Model) Model {
 		t.Helper()
+		require.True(t, m.tree.SelectByPath("b.go"))
 		m.requestFileDiff("b.go")
 		result, _ := m.Update(fileLoadedMsg{file: "b.go", seq: m.file.loadSeq, err: errors.New("boom")})
 		return result.(Model)
@@ -2466,6 +2467,32 @@ func TestModel_FileLoadErrorDropsDisplayedFile(t *testing.T) {
 			m = result.(Model)
 		}
 		assert.False(t, m.annot.annotating)
+	})
+
+	t.Run("resets the cursor so moving up after the failure does not panic", func(t *testing.T) {
+		var long []diff.DiffLine
+		for i := 1; i <= 60; i++ {
+			long = append(long, diff.DiffLine{OldNum: i, NewNum: i, Content: "ctx", ChangeType: diff.ChangeContext})
+		}
+		m := loadFileIntoModel(t, []string{"a.go", "b.go"}, map[string][]diff.DiffLine{"a.go": long, "b.go": long})
+		m.layout.focus = paneDiff
+		m.nav.diffCursor = 40
+		m.annot.cursorOnAnnotation = true
+		m = failB(t, m)
+		assert.Equal(t, 0, m.nav.diffCursor)
+		assert.False(t, m.annot.cursorOnAnnotation)
+		for _, key := range []tea.KeyMsg{{Type: tea.KeyRunes, Runes: []rune{'k'}}, {Type: tea.KeyPgUp}, {Type: tea.KeyCtrlU}} {
+			require.NotPanics(t, func() { _, _ = m.Update(key) })
+		}
+	})
+
+	t.Run("reload keeps the failed file selected", func(t *testing.T) {
+		m := failB(t, loadFileIntoModel(t, []string{"a.go", "b.go"}, diffs))
+		require.Equal(t, "b.go", m.tree.SelectedFile())
+		entries := []diff.FileEntry{{Path: "a.go", Status: diff.FileModified}, {Path: "b.go", Status: diff.FileModified}}
+		result, _ := m.Update(filesLoadedMsg{seq: m.filesLoadSeq, entries: entries})
+		m = result.(Model)
+		assert.Equal(t, "b.go", m.tree.SelectedFile())
 	})
 
 	t.Run("clears search matches of the dropped file", func(t *testing.T) {
