@@ -14,7 +14,7 @@
     "@opencode/plugin": "2.3.2",
     "@opencode/client": "2.3.2",
     "@types/node": "^26.6.6",
-    "solid-js": "2.0.3",
+    "solid-js": "2.0.4",
     "typescript": "^7.0.2"
   }
 }
