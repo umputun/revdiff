@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	bubblecursor "github.com/charmbracelet/bubbles/cursor"
@@ -1850,6 +1852,55 @@ func TestModel_ViewTogglesWorkInTreePane(t *testing.T) {
 			model = result.(Model)
 			assert.False(t, tc.state(model))
 			assert.Equal(t, paneTree, model.layout.focus)
+		})
+	}
+}
+
+func TestModel_FocusMoveToDiffRedrawsCursor(t *testing.T) {
+	treeModel := func(t *testing.T) Model {
+		var lines []diff.DiffLine
+		for i := 1; i <= 30; i++ {
+			lines = append(lines, diff.DiffLine{OldNum: i, NewNum: i, Content: fmt.Sprintf("line %d", i), ChangeType: diff.ChangeContext})
+		}
+		return loadFileIntoModel(t, []string{"a.go", "b.go"}, map[string][]diff.DiffLine{"a.go": lines, "b.go": lines})
+	}
+	tocModel := func(t *testing.T) Model {
+		mdLines := []diff.DiffLine{
+			{NewNum: 1, Content: "# First", ChangeType: diff.ChangeContext},
+			{NewNum: 2, Content: "text", ChangeType: diff.ChangeContext},
+			{NewNum: 3, Content: "## Second", ChangeType: diff.ChangeContext},
+		}
+		m := testModel([]string{"README.md"}, map[string][]diff.DiffLine{"README.md": mdLines})
+		m.file.singleFile = true
+		m.file.mdTOC = sidepane.ParseTOC(mdLines, "README.md")
+		require.NotNil(t, m.file.mdTOC)
+		m.file.name = "README.md"
+		m.file.lines = mdLines
+		m.file.highlighted = make([]string, len(mdLines))
+		result, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+		return result.(Model)
+	}
+	tests := []struct {
+		name  string
+		model func(t *testing.T) Model
+		key   tea.KeyMsg
+	}{
+		{name: "tab from tree", model: treeModel, key: tea.KeyMsg{Type: tea.KeyTab}},
+		{name: "focus diff from tree", model: treeModel, key: tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'l'}}},
+		{name: "right from tree", model: treeModel, key: tea.KeyMsg{Type: tea.KeyRight}},
+		{name: "enter from tree", model: treeModel, key: tea.KeyMsg{Type: tea.KeyEnter}},
+		{name: "focus diff from toc", model: tocModel, key: tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'l'}}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m := tc.model(t)
+			m.layout.focus = paneTree
+			m.layout.viewport.SetContent(m.renderDiff())
+
+			result, _ := m.Update(tc.key)
+			model := result.(Model)
+			require.Equal(t, paneDiff, model.layout.focus)
+			assert.Equal(t, model.renderDiff(), strings.Join(model.layout.viewport.lines, "\n"))
 		})
 	}
 }

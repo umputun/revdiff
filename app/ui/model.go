@@ -1026,7 +1026,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.inConfirmDiscard {
 			return m.handleConfirmDiscardKey(msg)
 		}
-		return m.handleKey(msg)
+		focus := m.layout.focus
+		result, cmd := m.handleKey(msg)
+		// the cursor is drawn only under diff focus, and not every key that moves focus here repaints
+		if next, ok := result.(Model); ok && focus != paneDiff && next.layout.focus == paneDiff {
+			next.layout.viewport.SetContent(next.renderDiff())
+			return next, cmd
+		}
+		return result, cmd
 	case tea.MouseMsg:
 		return m.handleMouse(msg)
 	case tea.WindowSizeMsg:
