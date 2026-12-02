@@ -1541,7 +1541,7 @@ func (m Model) handleMouseToggle() (tea.Model, tea.Cmd) {
 // toggleWrapMode toggles line wrapping on/off.
 // resets horizontal scroll when enabling wrap and re-renders the diff.
 func (m *Model) toggleWrapMode() {
-	if m.layout.focus != paneDiff || m.file.name == "" {
+	if m.file.name == "" {
 		return
 	}
 	m.modes.wrap = !m.modes.wrap

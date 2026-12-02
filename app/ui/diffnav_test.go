@@ -2284,17 +2284,28 @@ func TestModel_WrapToggleNoOpWithoutFile(t *testing.T) {
 	model := result.(Model)
 	assert.False(t, model.modes.wrap)
 }
-func TestModel_WrapToggleNoOpInTreePane(t *testing.T) {
-	lines := []diff.DiffLine{{ChangeType: diff.ChangeContext, Content: "x", NewNum: 1}}
+func TestModel_WrapToggleWorksInTreePane(t *testing.T) {
+	long := strings.Repeat("x", 300)
+	lines := []diff.DiffLine{{ChangeType: diff.ChangeContext, Content: long, NewNum: 1}}
 	m := testModel([]string{"a.go"}, map[string][]diff.DiffLine{"a.go": lines})
 	m.file.name = "a.go"
 	m.file.lines = lines
+	m.file.highlighted = []string{long}
 	m.layout.focus = paneTree
-	assert.False(t, m.modes.wrap)
+	m.layout.viewport.Width = 80
+	m.layout.viewport.Height = 20
+	m.layout.scrollX = 10
 
 	result, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'w'}})
 	model := result.(Model)
+	assert.True(t, model.modes.wrap)
+	assert.Equal(t, 0, model.layout.scrollX)
+	assert.Equal(t, paneTree, model.layout.focus)
+
+	result, _ = model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'w'}})
+	model = result.(Model)
 	assert.False(t, model.modes.wrap)
+	assert.Equal(t, paneTree, model.layout.focus)
 }
 func TestModel_ScrollBlockedInWrapMode(t *testing.T) {
 	lines := []diff.DiffLine{{ChangeType: diff.ChangeContext, Content: "x", NewNum: 1}}
