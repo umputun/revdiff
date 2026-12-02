@@ -105,6 +105,21 @@ func TestModel_MarkReviewedFromDiffPane(t *testing.T) {
 	assert.Equal(t, 1, model.tree.ReviewedCount(), "space in diff pane should mark currFile as reviewed")
 }
 
+func TestModel_MarkReviewedFromDiffPaneIgnoresFailedLoad(t *testing.T) {
+	lines := []diff.DiffLine{{NewNum: 1, Content: "line1", ChangeType: diff.ChangeContext}}
+	m := loadFileIntoModel(t, []string{"a.go", "b.go"}, map[string][]diff.DiffLine{"a.go": lines, "b.go": lines})
+	m.tree.SetReviewed("b.go", "fp")
+	require.True(t, m.tree.SelectByPath("b.go"))
+	m.requestFileDiff("b.go")
+	result, _ := m.Update(fileLoadedMsg{file: "b.go", seq: m.file.loadSeq, err: errors.New("boom")})
+	m = result.(Model)
+	m.layout.focus = paneDiff
+
+	result, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	model := result.(Model)
+	assert.True(t, model.tree.IsReviewed("b.go"), "space in a diff pane showing a load error must not touch the selected file")
+}
+
 func TestModel_MarkReviewedDropsAsyncResultFromStaleFileList(t *testing.T) {
 	lines := []diff.DiffLine{{NewNum: 1, Content: "line1", ChangeType: diff.ChangeContext}}
 	m := testModel([]string{"a.go", "b.go"}, map[string][]diff.DiffLine{"a.go": lines, "b.go": lines})

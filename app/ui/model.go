@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"os/exec"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -618,10 +619,11 @@ type Model struct {
 	vim         vimState          // count accumulator, pending letter leader, and transient hint for vim-motion preset
 	wheel       wheelState        // diff-pane mouse wheel coalescing (debounced render via wheelDebounceMsg)
 
-	ready        bool   // true after first WindowSizeMsg
-	filesLoaded  bool   // true after the first filesLoadedMsg is handled (keeps the loading view pinned until real data arrives)
-	filesLoadSeq uint64 // bumped before each new file-list load; stale filesLoadedMsg (seq mismatch) is dropped
-	filesErr     error  // error of the latest accepted file-list load, nil once one succeeds
+	ready        bool     // true after first WindowSizeMsg
+	filesLoaded  bool     // true after the first filesLoadedMsg is handled (keeps the loading view pinned until real data arrives)
+	filesLoadSeq uint64   // bumped before each new file-list load; stale filesLoadedMsg (seq mismatch) is dropped
+	filesErr     error    // error of the latest accepted file-list load, nil once one succeeds
+	filesNotice  []string // viewport rows of the last file-list notice, compared to tell whether it is still shown
 
 	blamer               Blamer                                   // optional blame provider (nil when git unavailable)
 	loadUntracked        func() ([]string, error)                 // fetches untracked files; nil when unavailable
@@ -1077,16 +1079,20 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// handleKeyWithFocusRepaint runs handleKey and repaints the diff when the key moved focus to it.
-// the cursor is drawn only under diff focus, and not every key that moves focus there repaints.
+// handleKeyWithFocusRepaint restores the cursor for focus-only keys and preserves visible
+// file-list notices.
 func (m Model) handleKeyWithFocusRepaint(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	focus := m.layout.focus
 	result, cmd := m.handleKey(msg)
-	if next, ok := result.(Model); ok && focus != paneDiff && next.layout.focus == paneDiff {
-		next.layout.viewport.SetContent(next.renderDiff())
+	next, ok := result.(Model)
+	if !ok || focus == paneDiff || next.layout.focus != paneDiff {
+		return result, cmd
+	}
+	if len(next.filesNotice) > 0 && slices.Equal(next.layout.viewport.lines, next.filesNotice) {
 		return next, cmd
 	}
-	return result, cmd
+	next.layout.viewport.SetContent(next.renderDiff())
+	return next, cmd
 }
 
 func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {

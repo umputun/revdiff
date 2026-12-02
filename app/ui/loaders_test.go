@@ -2468,6 +2468,36 @@ func TestModel_FileLoadErrorDropsDisplayedFile(t *testing.T) {
 		assert.False(t, m.annot.annotating)
 	})
 
+	t.Run("clears search matches of the dropped file", func(t *testing.T) {
+		m := loadFileIntoModel(t, []string{"a.go", "b.go"}, diffs)
+		m.search.term = "ctx"
+		m.search.matches = []int{0}
+		m.search.matchSet = map[int]bool{0: true}
+		m = failB(t, m)
+		assert.Empty(t, m.search.term)
+		assert.Empty(t, m.search.matches)
+	})
+
+	t.Run("drops the markdown TOC and gives the diff the full width", func(t *testing.T) {
+		mdLines := []diff.DiffLine{
+			{NewNum: 1, Content: "# First", ChangeType: diff.ChangeContext},
+			{NewNum: 2, Content: "## Second", ChangeType: diff.ChangeContext},
+		}
+		m := loadFileIntoModel(t, []string{"README.md"}, map[string][]diff.DiffLine{"README.md": mdLines})
+		require.NotNil(t, m.file.mdTOC)
+		require.Positive(t, m.layout.treeWidth)
+		m.layout.focus = paneTree
+		m.requestFileDiff("README.md")
+		result, _ := m.Update(fileLoadedMsg{file: "README.md", seq: m.file.loadSeq, err: errors.New("boom")})
+		m = result.(Model)
+		assert.Nil(t, m.file.mdTOC)
+		assert.True(t, m.treePaneHidden())
+		assert.Equal(t, paneDiff, m.layout.focus)
+		assert.Equal(t, 0, m.layout.treeWidth)
+		assert.Equal(t, m.layout.width-2, m.layout.viewport.Width)
+		assert.Equal(t, "error loading diff: boom", content(m))
+	})
+
 	t.Run("ends a file annotation in progress", func(t *testing.T) {
 		m := loadFileIntoModel(t, []string{"a.go", "b.go"}, diffs)
 		m.layout.focus = paneDiff
@@ -2477,4 +2507,18 @@ func TestModel_FileLoadErrorDropsDisplayedFile(t *testing.T) {
 		assert.False(t, m.annot.annotating)
 		assert.False(t, m.annot.fileAnnotating)
 	})
+}
+
+func TestModel_EmptyFileListEndsAnnotation(t *testing.T) {
+	lines := []diff.DiffLine{{OldNum: 1, NewNum: 1, Content: "ctx", ChangeType: diff.ChangeContext}}
+	m := loadFileIntoModel(t, []string{"a.go"}, map[string][]diff.DiffLine{"a.go": lines})
+	m.layout.focus = paneDiff
+	m.startFileAnnotation()
+	require.True(t, m.annot.annotating)
+
+	result, _ := m.Update(filesLoadedMsg{seq: m.filesLoadSeq})
+	m = result.(Model)
+	assert.Empty(t, m.file.name)
+	assert.False(t, m.annot.annotating)
+	assert.False(t, m.annot.fileAnnotating)
 }

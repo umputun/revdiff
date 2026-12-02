@@ -260,7 +260,11 @@ func (m Model) handleUnreviewedFilterToggle() (tea.Model, tea.Cmd) {
 
 // handleMarkReviewed toggles the reviewed state of the focused file.
 // tree focus uses the selected row; diff/TOC focus uses the displayed file.
+// a diff pane showing a load error displays no file, so it marks nothing.
 func (m Model) handleMarkReviewed() (tea.Model, tea.Cmd) {
+	if m.layout.focus == paneDiff && m.file.loadErr != nil {
+		return m, nil
+	}
 	file := m.file.name
 	if m.layout.focus == paneTree && m.file.mdTOC == nil {
 		file = m.tree.SelectedFile()

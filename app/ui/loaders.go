@@ -5,6 +5,7 @@ import (
 	"log"
 	"maps"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -434,7 +435,7 @@ func (m Model) handleFilesLoaded(msg filesLoadedMsg) (tea.Model, tea.Cmd) {
 	m.filesLoaded = true
 	m.filesErr = msg.err
 	if msg.err != nil {
-		m.layout.viewport.SetContent(fmt.Sprintf("error loading files: %v", msg.err))
+		m.showFilesNotice(fmt.Sprintf("error loading files: %v", msg.err))
 		return m, nil
 	}
 	for _, w := range msg.warnings {
@@ -449,7 +450,7 @@ func (m Model) handleFilesLoaded(msg filesLoadedMsg) (tea.Model, tea.Cmd) {
 	}
 	m.refreshInfoOverlay()
 	if len(entries) == 0 && len(m.cfg.only) > 0 {
-		m.layout.viewport.SetContent("no files match --only filter")
+		m.showFilesNotice("no files match --only filter")
 		return m, statsCmd
 	}
 	// Pending marks were started against the previous tree. Keep requests for
@@ -484,12 +485,12 @@ func (m Model) handleFilesLoaded(msg filesLoadedMsg) (tea.Model, tea.Cmd) {
 		m.tree.SelectByPath(m.file.name)
 	}
 	m.file.singleFile = m.tree.TotalFiles() == 1
+	m.fitPanesToFileCount()
 	if len(entries) == 0 {
 		m.clearLoadedFile()
 		m.layout.viewport.SetContent("")
 		return m, statsCmd
 	}
-	m.fitPanesToFileCount()
 
 	// auto-select first file
 	if f := m.tree.SelectedFile(); f != "" {
@@ -519,9 +520,21 @@ func (m Model) handleCommitsLoaded(msg commitsLoadedMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// clearLoadedFile drops the displayed file and the data derived from it, so no key acts on a
-// file the diff pane no longer shows. The markdown TOC stays: dropping it would change the layout.
+// showFilesNotice puts a file-list notice in the diff pane and remembers its rows,
+// so a focus change does not repaint the diff over it while it is still shown.
+func (m *Model) showFilesNotice(text string) {
+	m.layout.viewport.SetContent(text)
+	m.filesNotice = slices.Clone(m.layout.viewport.lines)
+}
+
+// clearLoadedFile drops the current diff and cancels its inline draft.
+// callers refit the panes when a TOC is removed.
 func (m *Model) clearLoadedFile() {
+	if m.annot.annotating {
+		m.cancelAnnotation()
+	}
+	m.clearSearch()
+	m.file.mdTOC = nil
 	m.file.name = ""
 	m.file.loadErr = nil
 	m.file.oldName = ""
@@ -566,10 +579,8 @@ func (m Model) handleFileLoaded(msg fileLoadedMsg) (tea.Model, tea.Cmd) {
 	if msg.err != nil {
 		m.nav.pendingBoundaryJump = nil
 		m.nav.pendingHunkJump = nil
-		if m.annot.annotating {
-			m.cancelAnnotation()
-		}
 		m.clearLoadedFile()
+		m.fitPanesToFileCount()
 		m.file.loadErr = msg.err
 		m.layout.viewport.SetContent(m.renderDiff())
 		return m, nil

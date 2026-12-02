@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -1903,4 +1904,53 @@ func TestModel_FocusMoveToDiffRedrawsCursor(t *testing.T) {
 			assert.Equal(t, model.renderDiff(), strings.Join(model.layout.viewport.lines, "\n"))
 		})
 	}
+}
+
+func TestModel_FocusMoveToDiffKeepsFileListNotices(t *testing.T) {
+	lines := []diff.DiffLine{{OldNum: 1, NewNum: 1, Content: "ctx", ChangeType: diff.ChangeContext}}
+	tests := []struct {
+		name   string
+		msg    func(m Model) filesLoadedMsg
+		notice string
+	}{
+		{name: "file list error", notice: "error loading files: fatal: boom\n",
+			msg: func(m Model) filesLoadedMsg {
+				return filesLoadedMsg{seq: m.filesLoadSeq, err: errors.New("fatal: boom\n")}
+			}},
+		{name: "no files match only", notice: "no files match --only filter",
+			msg: func(m Model) filesLoadedMsg { return filesLoadedMsg{seq: m.filesLoadSeq} }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m := loadFileIntoModel(t, []string{"a.go", "b.go"}, map[string][]diff.DiffLine{"a.go": lines, "b.go": lines})
+			m.cfg.only = []string{"a.go"}
+			m.layout.focus = paneTree
+			result, _ := m.Update(tc.msg(m))
+			m = result.(Model)
+			require.Equal(t, tc.notice, strings.Join(m.layout.viewport.lines, "\n"))
+
+			result, _ = m.Update(tea.KeyMsg{Type: tea.KeyTab})
+			m = result.(Model)
+			assert.Equal(t, tc.notice, strings.Join(m.layout.viewport.lines, "\n"))
+		})
+	}
+
+	t.Run("repaints once a diff replaced the notice", func(t *testing.T) {
+		m := loadFileIntoModel(t, []string{"a.go", "b.go"}, map[string][]diff.DiffLine{"a.go": lines, "b.go": lines})
+		result, _ := m.Update(filesLoadedMsg{seq: m.filesLoadSeq, err: errors.New("boom")})
+		m = result.(Model)
+		require.True(t, m.tree.SelectByPath("b.go"))
+		result, cmd := m.loadSelectedIfChanged()
+		require.NotNil(t, cmd)
+		result, _ = result.(Model).Update(cmd())
+		m = result.(Model)
+		require.Equal(t, "b.go", m.file.name)
+		m.layout.focus = paneTree
+		m.layout.viewport.SetContent(m.renderDiff())
+
+		result, _ = m.Update(tea.KeyMsg{Type: tea.KeyTab})
+		m = result.(Model)
+		require.Equal(t, paneDiff, m.layout.focus)
+		assert.Equal(t, m.renderDiff(), strings.Join(m.layout.viewport.lines, "\n"))
+	})
 }
