@@ -1405,7 +1405,7 @@ func (m *Model) toggleTreePane() {
 
 // toggleLineNumbers toggles line number display on/off and recomputes gutter width.
 func (m *Model) toggleLineNumbers() {
-	if m.layout.focus != paneDiff || m.file.name == "" {
+	if m.file.name == "" {
 		return
 	}
 	m.modes.lineNumbers = !m.modes.lineNumbers
@@ -1435,7 +1435,7 @@ func (m Model) computeLineNumWidth() int {
 
 // toggleBlame toggles the blame gutter on/off. returns a tea.Cmd to load blame data async.
 func (m *Model) toggleBlame() tea.Cmd {
-	if m.layout.focus != paneDiff || m.file.name == "" || m.blamer == nil {
+	if m.file.name == "" || m.blamer == nil {
 		return nil
 	}
 	m.modes.showBlame = !m.modes.showBlame
@@ -1453,9 +1453,9 @@ func (m *Model) toggleBlame() tea.Cmd {
 // toggleWordDiff toggles intra-line word-diff highlighting on/off.
 // recomputeIntraRanges honors the new wordDiff state: it populates ranges
 // when enabling and clears them when disabling.
-// no-op when the diff pane is not focused or no file is loaded.
+// no-op when no file is loaded.
 func (m *Model) toggleWordDiff() {
-	if m.layout.focus != paneDiff || m.file.name == "" {
+	if m.file.name == "" {
 		return
 	}
 	m.modes.wordDiff = !m.modes.wordDiff

@@ -1818,3 +1818,38 @@ func TestNewModel_NoTree(t *testing.T) {
 		assert.Less(t, m.layout.viewport.Width, 118, "the diff pane must give width back to the tree")
 	})
 }
+
+func TestModel_ViewTogglesWorkInTreePane(t *testing.T) {
+	lines := []diff.DiffLine{{OldNum: 1, NewNum: 1, Content: "ctx", ChangeType: diff.ChangeContext}}
+	tests := []struct {
+		name  string
+		key   rune
+		state func(m Model) bool
+	}{
+		{name: "line numbers", key: 'L', state: func(m Model) bool { return m.modes.lineNumbers }},
+		{name: "blame", key: 'B', state: func(m Model) bool { return m.modes.showBlame }},
+		{name: "word diff", key: 'W', state: func(m Model) bool { return m.modes.wordDiff }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m := testModel([]string{"a.go"}, map[string][]diff.DiffLine{"a.go": lines})
+			m.file.name = "a.go"
+			m.file.lines = lines
+			m.blamer = &mocks.BlamerMock{
+				FileBlameFunc: func(string, string, bool) (map[int]diff.BlameLine, error) { return map[int]diff.BlameLine{}, nil },
+			}
+			m.layout.focus = paneTree
+			require.False(t, tc.state(m))
+
+			result, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{tc.key}})
+			model := result.(Model)
+			assert.True(t, tc.state(model))
+			assert.Equal(t, paneTree, model.layout.focus)
+
+			result, _ = model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{tc.key}})
+			model = result.(Model)
+			assert.False(t, tc.state(model))
+			assert.Equal(t, paneTree, model.layout.focus)
+		})
+	}
+}
