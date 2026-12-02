@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"os/exec"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -293,6 +294,7 @@ const (
 // object, making the synchronization invariant explicit.
 type loadedFileState struct {
 	name             string                 // currently displayed file path
+	loadErr          error                  // failed load shown in place of the diff until a load succeeds
 	oldName          string                 // rename or copy source of the displayed file, empty otherwise
 	lines            []diff.DiffLine        // parsed diff lines
 	highlighted      []string               // pre-computed highlighted content, parallel to lines
@@ -617,10 +619,11 @@ type Model struct {
 	vim         vimState          // count accumulator, pending letter leader, and transient hint for vim-motion preset
 	wheel       wheelState        // diff-pane mouse wheel coalescing (debounced render via wheelDebounceMsg)
 
-	ready        bool   // true after first WindowSizeMsg
-	filesLoaded  bool   // true after the first filesLoadedMsg is handled (keeps the loading view pinned until real data arrives)
-	filesLoadSeq uint64 // bumped before each new file-list load; stale filesLoadedMsg (seq mismatch) is dropped
-	filesErr     error  // error of the latest accepted file-list load, nil once one succeeds
+	ready        bool     // true after first WindowSizeMsg
+	filesLoaded  bool     // true after the first filesLoadedMsg is handled (keeps the loading view pinned until real data arrives)
+	filesLoadSeq uint64   // bumped before each new file-list load; stale filesLoadedMsg (seq mismatch) is dropped
+	filesErr     error    // error of the latest accepted file-list load, nil once one succeeds
+	filesNotice  []string // viewport rows of the last file-list notice, compared to tell whether it is still shown
 
 	blamer               Blamer                                   // optional blame provider (nil when git unavailable)
 	loadUntracked        func() ([]string, error)                 // fetches untracked files; nil when unavailable
@@ -1026,7 +1029,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.inConfirmDiscard {
 			return m.handleConfirmDiscardKey(msg)
 		}
-		return m.handleKey(msg)
+		return m.handleKeyWithFocusRepaint(msg)
 	case tea.MouseMsg:
 		return m.handleMouse(msg)
 	case tea.WindowSizeMsg:
@@ -1074,6 +1077,22 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	return m, nil
+}
+
+// handleKeyWithFocusRepaint restores the cursor for focus-only keys and preserves visible
+// file-list notices.
+func (m Model) handleKeyWithFocusRepaint(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	focus := m.layout.focus
+	result, cmd := m.handleKey(msg)
+	next, ok := result.(Model)
+	if !ok || focus == paneDiff || next.layout.focus != paneDiff {
+		return result, cmd
+	}
+	if len(next.filesNotice) > 0 && slices.Equal(next.layout.viewport.lines, next.filesNotice) {
+		return next, cmd
+	}
+	next.layout.viewport.SetContent(next.renderDiff())
+	return next, cmd
 }
 
 func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -1405,7 +1424,7 @@ func (m *Model) toggleTreePane() {
 
 // toggleLineNumbers toggles line number display on/off and recomputes gutter width.
 func (m *Model) toggleLineNumbers() {
-	if m.layout.focus != paneDiff || m.file.name == "" {
+	if m.file.name == "" {
 		return
 	}
 	m.modes.lineNumbers = !m.modes.lineNumbers
@@ -1435,7 +1454,7 @@ func (m Model) computeLineNumWidth() int {
 
 // toggleBlame toggles the blame gutter on/off. returns a tea.Cmd to load blame data async.
 func (m *Model) toggleBlame() tea.Cmd {
-	if m.layout.focus != paneDiff || m.file.name == "" || m.blamer == nil {
+	if m.file.name == "" || m.blamer == nil {
 		return nil
 	}
 	m.modes.showBlame = !m.modes.showBlame
@@ -1453,9 +1472,9 @@ func (m *Model) toggleBlame() tea.Cmd {
 // toggleWordDiff toggles intra-line word-diff highlighting on/off.
 // recomputeIntraRanges honors the new wordDiff state: it populates ranges
 // when enabling and clears them when disabling.
-// no-op when the diff pane is not focused or no file is loaded.
+// no-op when no file is loaded.
 func (m *Model) toggleWordDiff() {
-	if m.layout.focus != paneDiff || m.file.name == "" {
+	if m.file.name == "" {
 		return
 	}
 	m.modes.wordDiff = !m.modes.wordDiff

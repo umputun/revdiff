@@ -1,10 +1,12 @@
 package ui
 
 import (
+	"cmp"
 	"fmt"
 	"log"
 	"maps"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -434,7 +436,7 @@ func (m Model) handleFilesLoaded(msg filesLoadedMsg) (tea.Model, tea.Cmd) {
 	m.filesLoaded = true
 	m.filesErr = msg.err
 	if msg.err != nil {
-		m.layout.viewport.SetContent(fmt.Sprintf("error loading files: %v", msg.err))
+		m.showFilesNotice(fmt.Sprintf("error loading files: %v", msg.err))
 		return m, nil
 	}
 	for _, w := range msg.warnings {
@@ -449,7 +451,7 @@ func (m Model) handleFilesLoaded(msg filesLoadedMsg) (tea.Model, tea.Cmd) {
 	}
 	m.refreshInfoOverlay()
 	if len(entries) == 0 && len(m.cfg.only) > 0 {
-		m.layout.viewport.SetContent("no files match --only filter")
+		m.showFilesNotice("no files match --only filter")
 		return m, statsCmd
 	}
 	// Pending marks were started against the previous tree. Keep requests for
@@ -464,6 +466,7 @@ func (m Model) handleFilesLoaded(msg filesLoadedMsg) (tea.Model, tea.Cmd) {
 			delete(m.reviewed.pending, path)
 		}
 	}
+	keep := cmp.Or(m.file.name, m.tree.SelectedFile()) // a failed load leaves only the tree naming its file
 	m.tree.Rebuild(entries)
 	// F is a no-op with one underlying file, so a filter left on there could never be switched
 	// off again; a reload can drop a multi-file review to one file, hence every load. Underlying
@@ -480,20 +483,16 @@ func (m Model) handleFilesLoaded(msg filesLoadedMsg) (tea.Model, tea.Cmd) {
 	if m.tree.UnreviewedFilterActive() {
 		m.tree.RefreshUnreviewedFilter()
 	}
-	if m.file.name != "" {
-		m.tree.SelectByPath(m.file.name)
+	if keep != "" {
+		m.tree.SelectByPath(keep)
 	}
 	m.file.singleFile = m.tree.TotalFiles() == 1
+	m.fitPanesToFileCount()
 	if len(entries) == 0 {
-		m.file.name = ""
-		m.file.oldName = ""
-		m.file.lines = nil
-		m.file.highlighted = nil
-		m.file.lineWidths = nil
+		m.clearLoadedFile()
 		m.layout.viewport.SetContent("")
 		return m, statsCmd
 	}
-	m.fitPanesToFileCount()
 
 	// auto-select first file
 	if f := m.tree.SelectedFile(); f != "" {
@@ -521,6 +520,36 @@ func (m Model) handleCommitsLoaded(msg commitsLoadedMsg) (tea.Model, tea.Cmd) {
 	m.commits.loaded = true
 	m.refreshInfoOverlay()
 	return m, nil
+}
+
+// showFilesNotice puts a file-list notice in the diff pane and remembers its rows,
+// so a focus change does not repaint the diff over it while it is still shown.
+func (m *Model) showFilesNotice(text string) {
+	m.layout.viewport.SetContent(text)
+	m.filesNotice = slices.Clone(m.layout.viewport.lines)
+}
+
+// clearLoadedFile drops the current diff and cancels its inline draft.
+// callers refit the panes when a TOC is removed.
+func (m *Model) clearLoadedFile() {
+	if m.annot.annotating {
+		m.cancelAnnotation()
+	}
+	m.clearSearch()
+	m.nav.diffCursor = 0
+	m.annot.cursorOnAnnotation = false
+	m.file.mdTOC = nil
+	m.file.name = ""
+	m.file.loadErr = nil
+	m.file.oldName = ""
+	m.file.lines = nil
+	m.file.highlighted = nil
+	m.file.intraRanges = nil
+	m.file.lineWidths = nil
+	m.file.blameData = nil
+	m.file.blameAuthorLen = 0
+	m.file.adds, m.file.removes = 0, 0
+	m.invalidateRenderCaches()
 }
 
 // fitPanesToFileCount collapses the tree pane for a one-file review and brings it back
@@ -554,9 +583,13 @@ func (m Model) handleFileLoaded(msg fileLoadedMsg) (tea.Model, tea.Cmd) {
 	if msg.err != nil {
 		m.nav.pendingBoundaryJump = nil
 		m.nav.pendingHunkJump = nil
-		m.layout.viewport.SetContent(fmt.Sprintf("error loading diff: %v", msg.err))
+		m.clearLoadedFile()
+		m.fitPanesToFileCount()
+		m.file.loadErr = msg.err
+		m.layout.viewport.SetContent(m.renderDiff())
 		return m, nil
 	}
+	m.file.loadErr = nil
 	m.file.name = msg.file
 	m.file.oldName = msg.oldName
 	m.file.lines = msg.lines

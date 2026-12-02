@@ -271,6 +271,9 @@ func (m Model) scrollIndicatorANSI(glyph string, spaceBg, glyphBg style.Color, l
 // renderDiff renders the current file's diff lines with styling, cursor highlight,
 // and injected annotation lines.
 func (m Model) renderDiff() string {
+	if m.file.loadErr != nil {
+		return fmt.Sprintf("error loading diff: %v", m.file.loadErr)
+	}
 	if len(m.file.lines) == 0 {
 		return "  no changes"
 	}

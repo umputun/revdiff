@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
 	bubblecursor "github.com/charmbracelet/bubbles/cursor"
@@ -1816,5 +1819,138 @@ func TestNewModel_NoTree(t *testing.T) {
 		assert.False(t, m.layout.treeHidden)
 		assert.Positive(t, m.layout.treeWidth, "the tree must get its width back")
 		assert.Less(t, m.layout.viewport.Width, 118, "the diff pane must give width back to the tree")
+	})
+}
+
+func TestModel_ViewTogglesWorkInTreePane(t *testing.T) {
+	lines := []diff.DiffLine{{OldNum: 1, NewNum: 1, Content: "ctx", ChangeType: diff.ChangeContext}}
+	tests := []struct {
+		name  string
+		key   rune
+		state func(m Model) bool
+	}{
+		{name: "line numbers", key: 'L', state: func(m Model) bool { return m.modes.lineNumbers }},
+		{name: "blame", key: 'B', state: func(m Model) bool { return m.modes.showBlame }},
+		{name: "word diff", key: 'W', state: func(m Model) bool { return m.modes.wordDiff }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m := testModel([]string{"a.go"}, map[string][]diff.DiffLine{"a.go": lines})
+			m.file.name = "a.go"
+			m.file.lines = lines
+			m.blamer = &mocks.BlamerMock{
+				FileBlameFunc: func(string, string, bool) (map[int]diff.BlameLine, error) { return map[int]diff.BlameLine{}, nil },
+			}
+			m.layout.focus = paneTree
+			require.False(t, tc.state(m))
+
+			result, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{tc.key}})
+			model := result.(Model)
+			assert.True(t, tc.state(model))
+			assert.Equal(t, paneTree, model.layout.focus)
+
+			result, _ = model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{tc.key}})
+			model = result.(Model)
+			assert.False(t, tc.state(model))
+			assert.Equal(t, paneTree, model.layout.focus)
+		})
+	}
+}
+
+func TestModel_FocusMoveToDiffRedrawsCursor(t *testing.T) {
+	treeModel := func(t *testing.T) Model {
+		var lines []diff.DiffLine
+		for i := 1; i <= 30; i++ {
+			lines = append(lines, diff.DiffLine{OldNum: i, NewNum: i, Content: fmt.Sprintf("line %d", i), ChangeType: diff.ChangeContext})
+		}
+		return loadFileIntoModel(t, []string{"a.go", "b.go"}, map[string][]diff.DiffLine{"a.go": lines, "b.go": lines})
+	}
+	tocModel := func(t *testing.T) Model {
+		mdLines := []diff.DiffLine{
+			{NewNum: 1, Content: "# First", ChangeType: diff.ChangeContext},
+			{NewNum: 2, Content: "text", ChangeType: diff.ChangeContext},
+			{NewNum: 3, Content: "## Second", ChangeType: diff.ChangeContext},
+		}
+		m := testModel([]string{"README.md"}, map[string][]diff.DiffLine{"README.md": mdLines})
+		m.file.singleFile = true
+		m.file.mdTOC = sidepane.ParseTOC(mdLines, "README.md")
+		require.NotNil(t, m.file.mdTOC)
+		m.file.name = "README.md"
+		m.file.lines = mdLines
+		m.file.highlighted = make([]string, len(mdLines))
+		result, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+		return result.(Model)
+	}
+	tests := []struct {
+		name  string
+		model func(t *testing.T) Model
+		key   tea.KeyMsg
+	}{
+		{name: "tab from tree", model: treeModel, key: tea.KeyMsg{Type: tea.KeyTab}},
+		{name: "focus diff from tree", model: treeModel, key: tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'l'}}},
+		{name: "right from tree", model: treeModel, key: tea.KeyMsg{Type: tea.KeyRight}},
+		{name: "enter from tree", model: treeModel, key: tea.KeyMsg{Type: tea.KeyEnter}},
+		{name: "focus diff from toc", model: tocModel, key: tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'l'}}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m := tc.model(t)
+			m.layout.focus = paneTree
+			m.layout.viewport.SetContent(m.renderDiff())
+
+			result, _ := m.Update(tc.key)
+			model := result.(Model)
+			require.Equal(t, paneDiff, model.layout.focus)
+			assert.Equal(t, model.renderDiff(), strings.Join(model.layout.viewport.lines, "\n"))
+		})
+	}
+}
+
+func TestModel_FocusMoveToDiffKeepsFileListNotices(t *testing.T) {
+	lines := []diff.DiffLine{{OldNum: 1, NewNum: 1, Content: "ctx", ChangeType: diff.ChangeContext}}
+	tests := []struct {
+		name   string
+		msg    func(m Model) filesLoadedMsg
+		notice string
+	}{
+		{name: "file list error", notice: "error loading files: fatal: boom\n",
+			msg: func(m Model) filesLoadedMsg {
+				return filesLoadedMsg{seq: m.filesLoadSeq, err: errors.New("fatal: boom\n")}
+			}},
+		{name: "no files match only", notice: "no files match --only filter",
+			msg: func(m Model) filesLoadedMsg { return filesLoadedMsg{seq: m.filesLoadSeq} }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m := loadFileIntoModel(t, []string{"a.go", "b.go"}, map[string][]diff.DiffLine{"a.go": lines, "b.go": lines})
+			m.cfg.only = []string{"a.go"}
+			m.layout.focus = paneTree
+			result, _ := m.Update(tc.msg(m))
+			m = result.(Model)
+			require.Equal(t, tc.notice, strings.Join(m.layout.viewport.lines, "\n"))
+
+			result, _ = m.Update(tea.KeyMsg{Type: tea.KeyTab})
+			m = result.(Model)
+			assert.Equal(t, tc.notice, strings.Join(m.layout.viewport.lines, "\n"))
+		})
+	}
+
+	t.Run("repaints once a diff replaced the notice", func(t *testing.T) {
+		m := loadFileIntoModel(t, []string{"a.go", "b.go"}, map[string][]diff.DiffLine{"a.go": lines, "b.go": lines})
+		result, _ := m.Update(filesLoadedMsg{seq: m.filesLoadSeq, err: errors.New("boom")})
+		m = result.(Model)
+		require.True(t, m.tree.SelectByPath("b.go"))
+		result, cmd := m.loadSelectedIfChanged()
+		require.NotNil(t, cmd)
+		result, _ = result.(Model).Update(cmd())
+		m = result.(Model)
+		require.Equal(t, "b.go", m.file.name)
+		m.layout.focus = paneTree
+		m.layout.viewport.SetContent(m.renderDiff())
+
+		result, _ = m.Update(tea.KeyMsg{Type: tea.KeyTab})
+		m = result.(Model)
+		require.Equal(t, paneDiff, m.layout.focus)
+		assert.Equal(t, m.renderDiff(), strings.Join(m.layout.viewport.lines, "\n"))
 	})
 }

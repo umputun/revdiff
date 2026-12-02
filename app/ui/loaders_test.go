@@ -2416,3 +2416,136 @@ func TestModel_StartAtChange_MarkdownTOCUnaffected(t *testing.T) {
 		assert.Equal(t, 1, m.nav.diffCursor)
 	})
 }
+
+func TestModel_FileLoadErrorDropsDisplayedFile(t *testing.T) {
+	lines := []diff.DiffLine{{OldNum: 1, NewNum: 1, Content: "ctx", ChangeType: diff.ChangeContext}}
+	diffs := map[string][]diff.DiffLine{"a.go": lines, "b.go": lines}
+	failB := func(t *testing.T, m Model) Model {
+		t.Helper()
+		require.True(t, m.tree.SelectByPath("b.go"))
+		m.requestFileDiff("b.go")
+		result, _ := m.Update(fileLoadedMsg{file: "b.go", seq: m.file.loadSeq, err: errors.New("boom")})
+		return result.(Model)
+	}
+	content := func(m Model) string { return strings.Join(m.layout.viewport.lines, "\n") }
+
+	t.Run("drops the previous file and shows the error", func(t *testing.T) {
+		m := failB(t, loadFileIntoModel(t, []string{"a.go", "b.go"}, diffs))
+		assert.Empty(t, m.file.name)
+		assert.Nil(t, m.file.lines)
+		assert.Equal(t, "error loading diff: boom", content(m))
+	})
+
+	t.Run("redraws keep the error", func(t *testing.T) {
+		m := failB(t, loadFileIntoModel(t, []string{"a.go", "b.go"}, diffs))
+		for _, msg := range []tea.Msg{
+			tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'w'}},
+			tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}},
+			tea.WindowSizeMsg{Width: 100, Height: 30},
+		} {
+			result, _ := m.Update(msg)
+			m = result.(Model)
+			assert.Equal(t, "error loading diff: boom", content(m), "after %T", msg)
+		}
+	})
+
+	t.Run("returning to the previous file reloads it", func(t *testing.T) {
+		m := failB(t, loadFileIntoModel(t, []string{"a.go", "b.go"}, diffs))
+		require.True(t, m.tree.SelectByPath("a.go"))
+		result, cmd := m.loadSelectedIfChanged()
+		require.NotNil(t, cmd)
+		result, _ = result.(Model).Update(cmd())
+		m = result.(Model)
+		assert.Equal(t, "a.go", m.file.name)
+		assert.NotContains(t, content(m), "error loading diff")
+	})
+
+	t.Run("cannot annotate the dropped file", func(t *testing.T) {
+		m := failB(t, loadFileIntoModel(t, []string{"a.go", "b.go"}, diffs))
+		for _, key := range []tea.KeyMsg{{Type: tea.KeyTab}, {Type: tea.KeyEnter}} {
+			result, _ := m.Update(key)
+			m = result.(Model)
+		}
+		assert.False(t, m.annot.annotating)
+	})
+
+	t.Run("resets the cursor so moving up after the failure does not panic", func(t *testing.T) {
+		var long []diff.DiffLine
+		for i := 1; i <= 60; i++ {
+			long = append(long, diff.DiffLine{OldNum: i, NewNum: i, Content: "ctx", ChangeType: diff.ChangeContext})
+		}
+		m := loadFileIntoModel(t, []string{"a.go", "b.go"}, map[string][]diff.DiffLine{"a.go": long, "b.go": long})
+		m.layout.focus = paneDiff
+		m.nav.diffCursor = 40
+		m.annot.cursorOnAnnotation = true
+		m = failB(t, m)
+		assert.Equal(t, 0, m.nav.diffCursor)
+		assert.False(t, m.annot.cursorOnAnnotation)
+		for _, key := range []tea.KeyMsg{{Type: tea.KeyRunes, Runes: []rune{'k'}}, {Type: tea.KeyPgUp}, {Type: tea.KeyCtrlU}} {
+			require.NotPanics(t, func() { _, _ = m.Update(key) })
+		}
+	})
+
+	t.Run("reload keeps the failed file selected", func(t *testing.T) {
+		m := failB(t, loadFileIntoModel(t, []string{"a.go", "b.go"}, diffs))
+		require.Equal(t, "b.go", m.tree.SelectedFile())
+		entries := []diff.FileEntry{{Path: "a.go", Status: diff.FileModified}, {Path: "b.go", Status: diff.FileModified}}
+		result, _ := m.Update(filesLoadedMsg{seq: m.filesLoadSeq, entries: entries})
+		m = result.(Model)
+		assert.Equal(t, "b.go", m.tree.SelectedFile())
+	})
+
+	t.Run("clears search matches of the dropped file", func(t *testing.T) {
+		m := loadFileIntoModel(t, []string{"a.go", "b.go"}, diffs)
+		m.search.term = "ctx"
+		m.search.matches = []int{0}
+		m.search.matchSet = map[int]bool{0: true}
+		m = failB(t, m)
+		assert.Empty(t, m.search.term)
+		assert.Empty(t, m.search.matches)
+	})
+
+	t.Run("drops the markdown TOC and gives the diff the full width", func(t *testing.T) {
+		mdLines := []diff.DiffLine{
+			{NewNum: 1, Content: "# First", ChangeType: diff.ChangeContext},
+			{NewNum: 2, Content: "## Second", ChangeType: diff.ChangeContext},
+		}
+		m := loadFileIntoModel(t, []string{"README.md"}, map[string][]diff.DiffLine{"README.md": mdLines})
+		require.NotNil(t, m.file.mdTOC)
+		require.Positive(t, m.layout.treeWidth)
+		m.layout.focus = paneTree
+		m.requestFileDiff("README.md")
+		result, _ := m.Update(fileLoadedMsg{file: "README.md", seq: m.file.loadSeq, err: errors.New("boom")})
+		m = result.(Model)
+		assert.Nil(t, m.file.mdTOC)
+		assert.True(t, m.treePaneHidden())
+		assert.Equal(t, paneDiff, m.layout.focus)
+		assert.Equal(t, 0, m.layout.treeWidth)
+		assert.Equal(t, m.layout.width-2, m.layout.viewport.Width)
+		assert.Equal(t, "error loading diff: boom", content(m))
+	})
+
+	t.Run("ends a file annotation in progress", func(t *testing.T) {
+		m := loadFileIntoModel(t, []string{"a.go", "b.go"}, diffs)
+		m.layout.focus = paneDiff
+		m.startFileAnnotation()
+		require.True(t, m.annot.annotating)
+		m = failB(t, m)
+		assert.False(t, m.annot.annotating)
+		assert.False(t, m.annot.fileAnnotating)
+	})
+}
+
+func TestModel_EmptyFileListEndsAnnotation(t *testing.T) {
+	lines := []diff.DiffLine{{OldNum: 1, NewNum: 1, Content: "ctx", ChangeType: diff.ChangeContext}}
+	m := loadFileIntoModel(t, []string{"a.go"}, map[string][]diff.DiffLine{"a.go": lines})
+	m.layout.focus = paneDiff
+	m.startFileAnnotation()
+	require.True(t, m.annot.annotating)
+
+	result, _ := m.Update(filesLoadedMsg{seq: m.filesLoadSeq})
+	m = result.(Model)
+	assert.Empty(t, m.file.name)
+	assert.False(t, m.annot.annotating)
+	assert.False(t, m.annot.fileAnnotating)
+}
