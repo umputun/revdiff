@@ -1027,14 +1027,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.inConfirmDiscard {
 			return m.handleConfirmDiscardKey(msg)
 		}
-		focus := m.layout.focus
-		result, cmd := m.handleKey(msg)
-		// the cursor is drawn only under diff focus, and not every key that moves focus here repaints
-		if next, ok := result.(Model); ok && focus != paneDiff && next.layout.focus == paneDiff {
-			next.layout.viewport.SetContent(next.renderDiff())
-			return next, cmd
-		}
-		return result, cmd
+		return m.handleKeyWithFocusRepaint(msg)
 	case tea.MouseMsg:
 		return m.handleMouse(msg)
 	case tea.WindowSizeMsg:
@@ -1082,6 +1075,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	return m, nil
+}
+
+// handleKeyWithFocusRepaint runs handleKey and repaints the diff when the key moved focus to it.
+// the cursor is drawn only under diff focus, and not every key that moves focus there repaints.
+func (m Model) handleKeyWithFocusRepaint(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	focus := m.layout.focus
+	result, cmd := m.handleKey(msg)
+	if next, ok := result.(Model); ok && focus != paneDiff && next.layout.focus == paneDiff {
+		next.layout.viewport.SetContent(next.renderDiff())
+		return next, cmd
+	}
+	return result, cmd
 }
 
 func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
