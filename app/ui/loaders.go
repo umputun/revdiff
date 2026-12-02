@@ -485,11 +485,7 @@ func (m Model) handleFilesLoaded(msg filesLoadedMsg) (tea.Model, tea.Cmd) {
 	}
 	m.file.singleFile = m.tree.TotalFiles() == 1
 	if len(entries) == 0 {
-		m.file.name = ""
-		m.file.oldName = ""
-		m.file.lines = nil
-		m.file.highlighted = nil
-		m.file.lineWidths = nil
+		m.clearLoadedFile()
 		m.layout.viewport.SetContent("")
 		return m, statsCmd
 	}
@@ -523,6 +519,22 @@ func (m Model) handleCommitsLoaded(msg commitsLoadedMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// clearLoadedFile drops the displayed file and the data derived from it, so no key acts on a
+// file the diff pane no longer shows. The markdown TOC stays: dropping it would change the layout.
+func (m *Model) clearLoadedFile() {
+	m.file.name = ""
+	m.file.loadErr = nil
+	m.file.oldName = ""
+	m.file.lines = nil
+	m.file.highlighted = nil
+	m.file.intraRanges = nil
+	m.file.lineWidths = nil
+	m.file.blameData = nil
+	m.file.blameAuthorLen = 0
+	m.file.adds, m.file.removes = 0, 0
+	m.invalidateRenderCaches()
+}
+
 // fitPanesToFileCount collapses the tree pane for a one-file review and brings it back
 // once the list holds more than one file, unless the user hid the pane.
 func (m *Model) fitPanesToFileCount() {
@@ -554,9 +566,15 @@ func (m Model) handleFileLoaded(msg fileLoadedMsg) (tea.Model, tea.Cmd) {
 	if msg.err != nil {
 		m.nav.pendingBoundaryJump = nil
 		m.nav.pendingHunkJump = nil
-		m.layout.viewport.SetContent(fmt.Sprintf("error loading diff: %v", msg.err))
+		if m.annot.annotating {
+			m.cancelAnnotation()
+		}
+		m.clearLoadedFile()
+		m.file.loadErr = msg.err
+		m.layout.viewport.SetContent(m.renderDiff())
 		return m, nil
 	}
+	m.file.loadErr = nil
 	m.file.name = msg.file
 	m.file.oldName = msg.oldName
 	m.file.lines = msg.lines

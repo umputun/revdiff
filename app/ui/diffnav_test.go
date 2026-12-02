@@ -2658,8 +2658,15 @@ func TestModel_HunkNav_CrossFileLandingClearedByFailedLoad(t *testing.T) {
 	result, _ = m.Update(cmd())
 	m = result.(Model)
 	assert.Nil(t, m.nav.pendingHunkJump, "a failed load must clear the landing it was meant for")
+	assert.Empty(t, m.file.name, "a failed load drops the previously displayed file")
 
-	m.tree.SelectByPath("a.go")
+	require.True(t, m.tree.SelectByPath("a.go"))
+	result, cmd = m.loadSelectedIfChanged()
+	m = result.(Model)
+	require.NotNil(t, cmd)
+	result, _ = m.Update(cmd())
+	m = result.(Model)
+	require.Equal(t, "a.go", m.file.name)
 	m.nav.diffCursor = 3
 	result, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'C'}})
 	m = result.(Model)
@@ -4562,11 +4569,13 @@ func TestModel_MotionCrossFile_FailedLoadLeavesNoLanding(t *testing.T) {
 	result, _ = m.Update(fileLoadedMsg{file: "b.go", seq: m.file.loadSeq, err: errors.New("boom")})
 	m = result.(Model)
 	assert.Nil(t, m.nav.pendingBoundaryJump, "a failed load must not leave a landing armed")
+	assert.Empty(t, m.file.name, "a failed load drops the previously displayed file")
 
+	m = crossFileParkAtBoundary(crossFileSelectAndLoad(t, m, "a.go"), true)
 	result, cmd = m.handleDiffAction(keymap.ActionDown)
 	model := result.(Model)
 	require.NotNil(t, cmd, "crossing must work again after a failed load")
-	assert.Equal(t, "c.go", model.tree.SelectedFile())
+	assert.Equal(t, "b.go", model.tree.SelectedFile())
 }
 
 func TestModel_MotionCrossFile_CrossesAgainAfterCanceledLoad(t *testing.T) {

@@ -2416,3 +2416,65 @@ func TestModel_StartAtChange_MarkdownTOCUnaffected(t *testing.T) {
 		assert.Equal(t, 1, m.nav.diffCursor)
 	})
 }
+
+func TestModel_FileLoadErrorDropsDisplayedFile(t *testing.T) {
+	lines := []diff.DiffLine{{OldNum: 1, NewNum: 1, Content: "ctx", ChangeType: diff.ChangeContext}}
+	diffs := map[string][]diff.DiffLine{"a.go": lines, "b.go": lines}
+	failB := func(t *testing.T, m Model) Model {
+		t.Helper()
+		m.requestFileDiff("b.go")
+		result, _ := m.Update(fileLoadedMsg{file: "b.go", seq: m.file.loadSeq, err: errors.New("boom")})
+		return result.(Model)
+	}
+	content := func(m Model) string { return strings.Join(m.layout.viewport.lines, "\n") }
+
+	t.Run("drops the previous file and shows the error", func(t *testing.T) {
+		m := failB(t, loadFileIntoModel(t, []string{"a.go", "b.go"}, diffs))
+		assert.Empty(t, m.file.name)
+		assert.Nil(t, m.file.lines)
+		assert.Equal(t, "error loading diff: boom", content(m))
+	})
+
+	t.Run("redraws keep the error", func(t *testing.T) {
+		m := failB(t, loadFileIntoModel(t, []string{"a.go", "b.go"}, diffs))
+		for _, msg := range []tea.Msg{
+			tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'w'}},
+			tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}},
+			tea.WindowSizeMsg{Width: 100, Height: 30},
+		} {
+			result, _ := m.Update(msg)
+			m = result.(Model)
+			assert.Equal(t, "error loading diff: boom", content(m), "after %T", msg)
+		}
+	})
+
+	t.Run("returning to the previous file reloads it", func(t *testing.T) {
+		m := failB(t, loadFileIntoModel(t, []string{"a.go", "b.go"}, diffs))
+		require.True(t, m.tree.SelectByPath("a.go"))
+		result, cmd := m.loadSelectedIfChanged()
+		require.NotNil(t, cmd)
+		result, _ = result.(Model).Update(cmd())
+		m = result.(Model)
+		assert.Equal(t, "a.go", m.file.name)
+		assert.NotContains(t, content(m), "error loading diff")
+	})
+
+	t.Run("cannot annotate the dropped file", func(t *testing.T) {
+		m := failB(t, loadFileIntoModel(t, []string{"a.go", "b.go"}, diffs))
+		for _, key := range []tea.KeyMsg{{Type: tea.KeyTab}, {Type: tea.KeyEnter}} {
+			result, _ := m.Update(key)
+			m = result.(Model)
+		}
+		assert.False(t, m.annot.annotating)
+	})
+
+	t.Run("ends a file annotation in progress", func(t *testing.T) {
+		m := loadFileIntoModel(t, []string{"a.go", "b.go"}, diffs)
+		m.layout.focus = paneDiff
+		m.startFileAnnotation()
+		require.True(t, m.annot.annotating)
+		m = failB(t, m)
+		assert.False(t, m.annot.annotating)
+		assert.False(t, m.annot.fileAnnotating)
+	})
+}

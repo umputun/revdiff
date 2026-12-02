@@ -293,6 +293,7 @@ const (
 // object, making the synchronization invariant explicit.
 type loadedFileState struct {
 	name             string                 // currently displayed file path
+	loadErr          error                  // failed load shown in place of the diff until a load succeeds
 	oldName          string                 // rename or copy source of the displayed file, empty otherwise
 	lines            []diff.DiffLine        // parsed diff lines
 	highlighted      []string               // pre-computed highlighted content, parallel to lines
