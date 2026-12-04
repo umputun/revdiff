@@ -171,7 +171,7 @@ case "$cmd_name" in
             exit 0
         fi
         if [ "$#" -ge 2 ] && [ -x "${2:-}" ]; then
-            "$2"
+            "$2" >"${FAKE_OSASCRIPT_LAUNCH_OUT:-/dev/null}"
             echo "session:1"
             exit 0
         fi

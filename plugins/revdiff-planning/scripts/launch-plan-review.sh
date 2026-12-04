@@ -523,8 +523,10 @@ if [ "${TERM_PROGRAM:-}" = "ghostty" ] && command -v osascript >/dev/null 2>&1; 
 
     LAUNCH_SCRIPT=$(mktemp "$TMPBASE/plan-review-launch-XXXXXX")
     trap 'rm -f "$OUTPUT_FILE" "$SENTINEL" "$SENTINEL.tmp" "$LAUNCH_SCRIPT"' EXIT
+    GHOSTTY_TITLE=$(printf '%s' "$OVERLAY_TITLE" | LC_ALL=C tr -d '[:cntrl:]')
     cat > "$LAUNCH_SCRIPT" <<LAUNCHER
 #!/bin/sh
+printf '\033]2;%s\007' $(sq "$GHOSTTY_TITLE")
 $REVDIFF_CMD; rc=\$?; printf "%s" "\$rc" > $(sq "$SENTINEL").tmp && mv -f $(sq "$SENTINEL").tmp $(sq "$SENTINEL")
 LAUNCHER
     chmod +x "$LAUNCH_SCRIPT"
