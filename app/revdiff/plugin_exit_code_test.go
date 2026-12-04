@@ -1292,6 +1292,45 @@ esac
 	}
 }
 
+func TestGhosttySplitSetsTitle(t *testing.T) {
+	t.Parallel()
+	root := testRepoRoot(t)
+	planName := "plan\x1b]0;x\x07.md" // control characters in the file name must not reach the title
+	planFile := filepath.Join(t.TempDir(), planName)
+	writeTestFile(t, planFile, "# Plan\n")
+	launchers := []struct {
+		name string
+		path string
+		args []string
+		want string
+	}{
+		{name: "claude", path: ".claude-plugin/skills/revdiff/scripts/launch-revdiff.sh",
+			args: []string{"HEAD\x1b]0;x\x07"}, want: "\x1b]2;rd: " + filepath.Base(root) + " [HEAD]0;x]\x07"},
+		{name: "codex", path: "plugins/codex/skills/revdiff/scripts/launch-revdiff.sh",
+			args: []string{"HEAD\x1b]0;x\x07"}, want: "\x1b]2;rd: " + filepath.Base(root) + " [HEAD]0;x]\x07"},
+		{name: "plan review", path: "plugins/revdiff-planning/scripts/launch-plan-review.sh",
+			args: []string{planFile}, want: "\x1b]2;plan: plan]0;x.md\x07"},
+	}
+
+	backend := launcherBackend{name: "ghostty", command: "osascript", env: map[string]string{"TERM_PROGRAM": "ghostty"}}
+	for _, launcher := range launchers {
+		t.Run(launcher.name, func(t *testing.T) {
+			t.Parallel()
+			env := fakeLauncherEnv(t, launcherRun{backend: backend, code: 0})
+			outFile := filepath.Join(env["TMPDIR"], "launch-out")
+			env["FAKE_OSASCRIPT_LAUNCH_OUT"] = outFile
+
+			args := append([]string{filepath.Join(root, launcher.path)}, launcher.args...)
+			res := runTestCmd(t, cmdReq{dir: root, name: "bash", args: args, env: env})
+			require.Equal(t, 0, res.code, res.stderr)
+
+			raw, err := os.ReadFile(outFile) //nolint:gosec // path is a test-owned temp file
+			require.NoError(t, err)
+			assert.True(t, strings.HasPrefix(string(raw), launcher.want), "launch script output %q", raw)
+		})
+	}
+}
+
 // regression: tmux runs #() inside popup titles and window names, so a '#' must reach it as '##'
 func TestTmuxTitlesEscapeFormatChars(t *testing.T) {
 	if runtime.GOOS == "windows" {
