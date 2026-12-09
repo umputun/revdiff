@@ -164,7 +164,7 @@ if [ -n "${TMUX:-}" ] && command -v tmux >/dev/null 2>&1; then
         # bound the wait on the window still existing: a window killed without writing the
         # sentinel ends the wait instead of hanging the hook
         while [ ! -f "$SENTINEL" ]; do
-            tmux list-windows -F '#{window_id}' 2>/dev/null | grep -qxF "$TMUX_WIN_ID" || break
+            grep -qxF "$TMUX_WIN_ID" < <(tmux list-windows -F '#{window_id}' 2>/dev/null) || break
             sleep 0.3
         done
         if [ -n "$TMUX_PREV_WIN" ]; then

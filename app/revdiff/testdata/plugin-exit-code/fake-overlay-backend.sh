@@ -325,7 +325,7 @@ case "$cmd_name" in
                     # FAKE_AGTERM_PANE_REFUSE=1 mimics agterm rejecting a pane
                     # overlay without running the command, so the launcher's
                     # session-wide retry is exercised
-                    if [ "${FAKE_AGTERM_PANE_REFUSE:-}" = "1" ] && printf '%s' "$*" | grep -q -- '--pane'; then
+                    if [ "${FAKE_AGTERM_PANE_REFUSE:-}" = "1" ] && grep -q -- '--pane' <<<"$*"; then
                         echo "pane not visible" >&2
                         exit 1
                     fi
