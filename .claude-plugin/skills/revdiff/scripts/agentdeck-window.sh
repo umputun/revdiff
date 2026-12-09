@@ -40,7 +40,7 @@ if [ -z "$_rd_winmode" ]; then
     # agentdeck_* session-name prefix as a fallback signal.
     if [ -n "${AGENTDECK_INSTANCE_ID:-}" ] \
         || tmux show-environment AGENTDECK_INSTANCE_ID >/dev/null 2>&1 \
-        || grep -q '^agentdeck_' < <(tmux display-message -p '#{session_name}' 2>/dev/null); then
+        || grep -q '^agentdeck_' <<<"$(tmux display-message -p '#{session_name}' 2>/dev/null)"; then
         _rd_winmode=1
     else
         _rd_winmode=0
@@ -91,7 +91,7 @@ fi
 # wait on the window still existing rather than a timer: a real review may take a long time, but
 # if the window disappears without a sentinel (killed / tmux died) we stop instead of hanging.
 while [ ! -f "$_rd_sentinel" ]; do
-    grep -qxF "$_rd_winid" < <(tmux list-windows -F '#{window_id}' 2>/dev/null) || break
+    grep -qxF "$_rd_winid" <<<"$(tmux list-windows -F '#{window_id}' 2>/dev/null)" || break
     sleep 0.3
 done
 

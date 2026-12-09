@@ -313,6 +313,11 @@ case "$cmd_name" in
                     if [ "${FAKE_AGTERM_PANE:-}" = "1" ]; then
                         echo "  --pane <pane>  Scope the overlay to ONE split pane"
                     fi
+                    # write past the pipe buffer to trigger SIGPIPE in the old pipeline
+                    if [ "${FAKE_AGTERM_HELP_PAD:-}" = "1" ]; then
+                        pad=$(head -c 262144 /dev/zero | tr '\0' x)
+                        printf '%s\n' "$pad"
+                    fi
                     exit 0
                 fi
                 # session overlay open <cmd> --target ... --cwd ... --block; run

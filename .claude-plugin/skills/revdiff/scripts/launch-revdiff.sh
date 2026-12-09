@@ -236,7 +236,7 @@ POPUP_H="${REVDIFF_POPUP_HEIGHT:-90%}"
 # 0/10 vocabulary, so ask the CLI rather than assume. The answer is the PATH agtermctl's, which is not
 # always the CLI belonging to the running app; the refusal fallback below is what covers that skew.
 agterm_supports_pane_overlay() {
-    grep -q -- '--pane' < <(agtermctl session overlay open --help 2>/dev/null)
+    grep -q -- '--pane' <<<"$(agtermctl session overlay open --help 2>/dev/null)"
 }
 
 # 1 when the calling session carries a split, 0 otherwise. Window-scoped because `tree` defaults to the
@@ -464,7 +464,7 @@ if [ "${HERDR_ENV:-}" = "1" ] && command -v herdr >/dev/null 2>&1; then
     # all three are used at runtime; a CLI lacking `get` would read every liveness poll
     # as a failure and abandon a live review. zoom stays unprobed: it is purely cosmetic.
     herdr_supports_pane_mode() {
-        grep -q -- '--direction' < <(herdr pane split --help 2>/dev/null) \
+        grep -q -- '--direction' <<<"$(herdr pane split --help 2>/dev/null)" \
             && herdr pane get   --help >/dev/null 2>&1 \
             && herdr pane close --help >/dev/null 2>&1
     }
