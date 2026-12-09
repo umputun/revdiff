@@ -1525,6 +1525,13 @@ func TestAgtermPaneOverlayOptIn(t *testing.T) {
 			wantOpens: 1,
 		},
 		{
+			name: "a long help output still finds the pane flag",
+			env: map[string]string{"REVDIFF_AGTERM_PANE": "1", "FAKE_AGTERM_PANE": "1", "FAKE_AGTERM_SPLIT": "true",
+				"FAKE_AGTERM_HELP_PAD": "1"},
+			wantPane:  true,
+			wantOpens: 1,
+		},
+		{
 			name:      "without the opt-in the overlay stays session-wide",
 			env:       map[string]string{"FAKE_AGTERM_PANE": "1", "FAKE_AGTERM_SPLIT": "true"},
 			wantOpens: 1,

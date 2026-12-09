@@ -236,7 +236,7 @@ POPUP_H="${REVDIFF_POPUP_HEIGHT:-90%}"
 # 0/10 vocabulary, so ask the CLI rather than assume. The answer is the PATH agtermctl's, which is not
 # always the CLI belonging to the running app; the refusal fallback below is what covers that skew.
 agterm_supports_pane_overlay() {
-    agtermctl session overlay open --help 2>/dev/null | grep -q -- '--pane'
+    grep -q -- '--pane' <<<"$(agtermctl session overlay open --help 2>/dev/null)"
 }
 
 # 1 when the calling session carries a split, 0 otherwise. Window-scoped because `tree` defaults to the
@@ -360,7 +360,7 @@ if [ -n "${AGTERM_SESSION_ID:-}" ] && command -v agtermctl >/dev/null 2>&1; then
     # pane overlay is invisible to it. Gated on agterm's own message so a revdiff failure is never
     # retried — that would run the whole review a second time.
     if [ "$rc" -ne 0 ] && [ "$AGTERM_PANE_SCOPED" -eq 1 ] &&
-        printf '%s' "$AGTERM_ERR" | grep -qE 'pane overlay already open|pane not visible'; then
+        grep -qE 'pane overlay already open|pane not visible' <<<"$AGTERM_ERR"; then
         rc=0
         agtermctl "${AGTERM_SESSION_OPEN[@]}" --block >/dev/null || rc=$?
     fi
@@ -464,7 +464,7 @@ if [ "${HERDR_ENV:-}" = "1" ] && command -v herdr >/dev/null 2>&1; then
     # all three are used at runtime; a CLI lacking `get` would read every liveness poll
     # as a failure and abandon a live review. zoom stays unprobed: it is purely cosmetic.
     herdr_supports_pane_mode() {
-        herdr pane split --help 2>/dev/null | grep -q -- '--direction' \
+        grep -q -- '--direction' <<<"$(herdr pane split --help 2>/dev/null)" \
             && herdr pane get   --help >/dev/null 2>&1 \
             && herdr pane close --help >/dev/null 2>&1
     }
@@ -623,7 +623,7 @@ LAUNCHER
                 if HERDR_GET=$(herdr pane get "$HERDR_TARGET" 2>&1); then
                     HERDR_MISSES=0
                     HERDR_POLL=0.3
-                elif printf '%s' "$HERDR_GET" | grep -q '"code":"pane_not_found"'; then
+                elif grep -q '"code":"pane_not_found"' <<<"$HERDR_GET"; then
                     # authoritative: the pane is gone, so ownership is already discharged --
                     # nothing to close, and nothing to complain about
                     HERDR_TARGET=""
