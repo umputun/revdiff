@@ -50,7 +50,7 @@ Built for a specific use case: reviewing code changes, plans, and documents with
 **Homebrew (macOS/Linux):**
 
 ```bash
-brew install umputun/apps/revdiff
+brew install revdiff
 ```
 
 **Arch Linux (AUR):**

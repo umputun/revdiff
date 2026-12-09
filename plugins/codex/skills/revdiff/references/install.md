@@ -2,7 +2,7 @@
 
 **Homebrew (macOS/Linux):**
 ```bash
-brew install umputun/apps/revdiff
+brew install revdiff
 ```
 
 **Go:**

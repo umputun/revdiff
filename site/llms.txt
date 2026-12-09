@@ -75,7 +75,7 @@ Setup script under plugins/opencode/ detects OpenCode v1 or v2. V1 provides a /r
 
 ## Installation
 
-- Homebrew: `brew install umputun/apps/revdiff`
+- Homebrew: `brew install revdiff`
 - Arch (AUR): `paru -S revdiff`
 - Debian/Ubuntu: `sudo dpkg -i revdiff_*.deb`
 - RPM: `sudo rpm -i revdiff_*.rpm`

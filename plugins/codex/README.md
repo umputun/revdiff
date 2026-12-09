@@ -12,7 +12,7 @@ This directory contains the **Codex CLI** skills for revdiff.
 
 ## Requirements
 
-- `revdiff` binary — `brew install umputun/apps/revdiff` or download from [releases](https://github.com/umputun/revdiff/releases)
+- `revdiff` binary — `brew install revdiff` or download from [releases](https://github.com/umputun/revdiff/releases)
 - `jq` — required by the `revdiff-plan` skill for extracting messages from Codex rollout files
 - A supported terminal: Rex, agterm, tmux, Zellij, herdr, kitty, wezterm, cmux, Herdr.app, ghostty, iTerm2, or Emacs vterm
 
