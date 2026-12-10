@@ -138,61 +138,17 @@ func TestLCSKeptTokens(t *testing.T) {
 			name: "addition at end", minus: tok("a", " ", "b"), plus: tok("a", " ", "b", " ", "c"),
 			keepMinus: []bool{true, true, true}, keepPlus: []bool{true, true, true, false, false},
 		},
+		{
+			name:  "word match beats an equal whitespace run",
+			minus: tok("V", "   ", "b", " ", "x"), plus: tok("V", "     ", "b", "   ", "x"),
+			keepMinus: []bool{true, false, true, false, true}, keepPlus: []bool{true, false, true, false, true},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			gotMinus, gotPlus := d.lcsKeptTokens(tc.minus, tc.plus)
 			assert.Equal(t, tc.keepMinus, gotMinus, "keepMinus")
 			assert.Equal(t, tc.keepPlus, gotPlus, "keepPlus")
-		})
-	}
-}
-
-func TestLCSKeptNonWhitespace(t *testing.T) {
-	d := New()
-	tests := []struct {
-		name      string
-		minus     string
-		plus      string
-		keepMinus []bool
-		keepPlus  []bool
-	}{
-		{name: "realigned words all kept", minus: "a   b c", plus: "a     b   c",
-			keepMinus: []bool{true, false, true, false, true}, keepPlus: []bool{true, false, true, false, true}},
-		{name: "changed word not kept", minus: "a b", plus: "a  x",
-			keepMinus: []bool{true, false, false}, keepPlus: []bool{true, false, false}},
-		{name: "whitespace only", minus: " ", plus: "  ", keepMinus: []bool{false}, keepPlus: []bool{false}},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			gotMinus, gotPlus := d.lcsKeptNonWhitespace(d.tokenizeLineWithOffsets(tc.minus), d.tokenizeLineWithOffsets(tc.plus))
-			assert.Equal(t, tc.keepMinus, gotMinus, "keepMinus")
-			assert.Equal(t, tc.keepPlus, gotPlus, "keepPlus")
-		})
-	}
-}
-
-func TestNonWhitespaceTokens(t *testing.T) {
-	d := New()
-	tests := []struct {
-		name      string
-		line      string
-		wantIdx   []int
-		wantTexts []string
-	}{
-		{name: "mixed", line: "a  b,c", wantIdx: []int{0, 2, 3, 4}, wantTexts: []string{"a", "b", ",", "c"}},
-		{name: "whitespace only", line: " \t ", wantIdx: []int{}, wantTexts: []string{}},
-		{name: "empty", line: "", wantIdx: []int{}, wantTexts: []string{}},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			idx, words := d.nonWhitespaceTokens(d.tokenizeLineWithOffsets(tc.line))
-			texts := make([]string, 0, len(words))
-			for _, w := range words {
-				texts = append(texts, w.text)
-			}
-			assert.Equal(t, tc.wantIdx, idx)
-			assert.Equal(t, tc.wantTexts, texts)
 		})
 	}
 }
@@ -545,6 +501,13 @@ func TestComputeIntraRanges(t *testing.T) {
 			plus:      "|Name| Unit |Value|",
 			wantMinus: nil,
 			wantPlus:  []Range{{Start: 5, End: 6}, {Start: 7, End: 11}},
+		},
+		{
+			name:      "removed repeated cell is told apart by its padding",
+			minus:     "| yes   | yes | 10 |",
+			plus:      "| yes   | 10 |",
+			wantMinus: []Range{{Start: 8, End: 9}, {Start: 10, End: 13}},
+			wantPlus:  nil,
 		},
 	}
 	for _, tc := range tests {
