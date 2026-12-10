@@ -141,8 +141,7 @@ func (d *Differ) tokenizeLineWithOffsets(line string) []intralineToken {
 
 // lcsKeptTokens computes which tokens from minus and plus lines are kept (unchanged) via LCS.
 // returns two boolean slices parallel to the input token slices: true = kept, false = changed.
-// a non-whitespace match outweighs all whitespace matches together, so whitespace only breaks
-// ties: an equal-length whitespace run must not win a match over a word on a re-aligned line.
+// a non-whitespace match outweighs all whitespace matches together, so whitespace only breaks ties.
 func (d *Differ) lcsKeptTokens(minusToks, plusToks []intralineToken) ([]bool, []bool) {
 	m, n := len(minusToks), len(plusToks)
 	if m == 0 || n == 0 {
