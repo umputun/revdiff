@@ -84,7 +84,7 @@ func (d *Differ) ComputeIntraRanges(minusLine, plusLine string) ([]Range, []Rang
 		return nil, nil
 	}
 
-	keepMinus, keepPlus := d.lcsKeptTokens(minusToks, plusToks)
+	keepMinus, keepPlus := d.lcsKeptNonWhitespace(minusToks, plusToks)
 	minusRanges := d.buildChangedRanges(minusToks, keepMinus)
 	plusRanges := d.buildChangedRanges(plusToks, keepPlus)
 	if len(minusRanges) == 0 && len(plusRanges) == 0 {
@@ -183,6 +183,40 @@ func (d *Differ) lcsKeptTokens(minusToks, plusToks []intralineToken) ([]bool, []
 		}
 	}
 	return keepMinus, keepPlus
+}
+
+// lcsKeptNonWhitespace runs lcsKeptTokens on the non-whitespace tokens only and maps the flags
+// back to the full token slices; whitespace tokens stay false. whitespace is never highlighted,
+// but in the LCS an equal-length run can win a match over a word, marking an unchanged word on a
+// line that was only re-aligned.
+func (d *Differ) lcsKeptNonWhitespace(minusToks, plusToks []intralineToken) ([]bool, []bool) {
+	minusIdx, minusWords := d.nonWhitespaceTokens(minusToks)
+	plusIdx, plusWords := d.nonWhitespaceTokens(plusToks)
+	wordKeepMinus, wordKeepPlus := d.lcsKeptTokens(minusWords, plusWords)
+
+	keepMinus := make([]bool, len(minusToks))
+	for i, k := range wordKeepMinus {
+		keepMinus[minusIdx[i]] = k
+	}
+	keepPlus := make([]bool, len(plusToks))
+	for i, k := range wordKeepPlus {
+		keepPlus[plusIdx[i]] = k
+	}
+	return keepMinus, keepPlus
+}
+
+// nonWhitespaceTokens returns the non-whitespace tokens and their indices in tokens.
+func (d *Differ) nonWhitespaceTokens(tokens []intralineToken) ([]int, []intralineToken) {
+	idx := make([]int, 0, len(tokens))
+	words := make([]intralineToken, 0, len(tokens))
+	for i, t := range tokens {
+		if d.isWhitespaceToken(t) {
+			continue
+		}
+		idx = append(idx, i)
+		words = append(words, t)
+	}
+	return idx, words
 }
 
 // isWhitespaceToken returns true if the token text is all whitespace.

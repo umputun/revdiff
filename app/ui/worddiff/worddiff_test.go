@@ -148,6 +148,55 @@ func TestLCSKeptTokens(t *testing.T) {
 	}
 }
 
+func TestLCSKeptNonWhitespace(t *testing.T) {
+	d := New()
+	tests := []struct {
+		name      string
+		minus     string
+		plus      string
+		keepMinus []bool
+		keepPlus  []bool
+	}{
+		{name: "realigned words all kept", minus: "a   b c", plus: "a     b   c",
+			keepMinus: []bool{true, false, true, false, true}, keepPlus: []bool{true, false, true, false, true}},
+		{name: "changed word not kept", minus: "a b", plus: "a  x",
+			keepMinus: []bool{true, false, false}, keepPlus: []bool{true, false, false}},
+		{name: "whitespace only", minus: " ", plus: "  ", keepMinus: []bool{false}, keepPlus: []bool{false}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			gotMinus, gotPlus := d.lcsKeptNonWhitespace(d.tokenizeLineWithOffsets(tc.minus), d.tokenizeLineWithOffsets(tc.plus))
+			assert.Equal(t, tc.keepMinus, gotMinus, "keepMinus")
+			assert.Equal(t, tc.keepPlus, gotPlus, "keepPlus")
+		})
+	}
+}
+
+func TestNonWhitespaceTokens(t *testing.T) {
+	d := New()
+	tests := []struct {
+		name      string
+		line      string
+		wantIdx   []int
+		wantTexts []string
+	}{
+		{name: "mixed", line: "a  b,c", wantIdx: []int{0, 2, 3, 4}, wantTexts: []string{"a", "b", ",", "c"}},
+		{name: "whitespace only", line: " \t ", wantIdx: []int{}, wantTexts: []string{}},
+		{name: "empty", line: "", wantIdx: []int{}, wantTexts: []string{}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			idx, words := d.nonWhitespaceTokens(d.tokenizeLineWithOffsets(tc.line))
+			texts := make([]string, 0, len(words))
+			for _, w := range words {
+				texts = append(texts, w.text)
+			}
+			assert.Equal(t, tc.wantIdx, idx)
+			assert.Equal(t, tc.wantTexts, texts)
+		})
+	}
+}
+
 func TestBuildChangedRanges(t *testing.T) {
 	d := New()
 	tests := []struct {
@@ -482,6 +531,20 @@ func TestComputeIntraRanges(t *testing.T) {
 			minus:     strings.Repeat("a", maxLineLenForDiff+1),
 			plus:      strings.Repeat("b", maxLineLenForDiff+1),
 			wantMinus: nil, wantPlus: nil,
+		},
+		{
+			// regression: equal-length whitespace runs paired across words and marked an unchanged word
+			name:      "realigned struct field marks nothing",
+			minus:     "    Version   bool `short:\"V\" long:\"version\" description:\"show version info\"`",
+			plus:      "    Version     bool   `short:\"V\" long:\"version\" description:\"show version info\"`",
+			wantMinus: nil, wantPlus: nil,
+		},
+		{
+			name:      "re-padded table row marks only the added cell",
+			minus:     "| Name | Value |",
+			plus:      "|Name| Unit |Value|",
+			wantMinus: nil,
+			wantPlus:  []Range{{Start: 5, End: 6}, {Start: 7, End: 11}},
 		},
 	}
 	for _, tc := range tests {
