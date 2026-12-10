@@ -138,6 +138,11 @@ func TestLCSKeptTokens(t *testing.T) {
 			name: "addition at end", minus: tok("a", " ", "b"), plus: tok("a", " ", "b", " ", "c"),
 			keepMinus: []bool{true, true, true}, keepPlus: []bool{true, true, true, false, false},
 		},
+		{
+			name:  "word match beats an equal whitespace run",
+			minus: tok("V", "   ", "b", " ", "x"), plus: tok("V", "     ", "b", "   ", "x"),
+			keepMinus: []bool{true, false, true, false, true}, keepPlus: []bool{true, false, true, false, true},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -482,6 +487,27 @@ func TestComputeIntraRanges(t *testing.T) {
 			minus:     strings.Repeat("a", maxLineLenForDiff+1),
 			plus:      strings.Repeat("b", maxLineLenForDiff+1),
 			wantMinus: nil, wantPlus: nil,
+		},
+		{
+			// regression: equal-length whitespace runs paired across words and marked an unchanged word
+			name:      "realigned struct field marks nothing",
+			minus:     "    Version   bool `short:\"V\" long:\"version\" description:\"show version info\"`",
+			plus:      "    Version     bool   `short:\"V\" long:\"version\" description:\"show version info\"`",
+			wantMinus: nil, wantPlus: nil,
+		},
+		{
+			name:      "re-padded table row marks only the added cell",
+			minus:     "| Name | Value |",
+			plus:      "|Name| Unit |Value|",
+			wantMinus: nil,
+			wantPlus:  []Range{{Start: 5, End: 6}, {Start: 7, End: 11}},
+		},
+		{
+			name:      "removed repeated cell is told apart by its padding",
+			minus:     "| yes   | yes | 10 |",
+			plus:      "| yes   | 10 |",
+			wantMinus: []Range{{Start: 8, End: 9}, {Start: 10, End: 13}},
+			wantPlus:  nil,
 		},
 	}
 	for _, tc := range tests {

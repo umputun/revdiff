@@ -88,7 +88,7 @@ func (d *Differ) ComputeIntraRanges(minusLine, plusLine string) ([]Range, []Rang
 	minusRanges := d.buildChangedRanges(minusToks, keepMinus)
 	plusRanges := d.buildChangedRanges(plusToks, keepPlus)
 	if len(minusRanges) == 0 && len(plusRanges) == 0 {
-		return nil, nil // identical lines after tokenization
+		return nil, nil // no non-whitespace token changed
 	}
 
 	if !d.passesSimilarityGateFromKeep(minusToks, plusToks, keepMinus) {
@@ -141,6 +141,7 @@ func (d *Differ) tokenizeLineWithOffsets(line string) []intralineToken {
 
 // lcsKeptTokens computes which tokens from minus and plus lines are kept (unchanged) via LCS.
 // returns two boolean slices parallel to the input token slices: true = kept, false = changed.
+// a non-whitespace match outweighs all whitespace matches together, so whitespace only breaks ties.
 func (d *Differ) lcsKeptTokens(minusToks, plusToks []intralineToken) ([]bool, []bool) {
 	m, n := len(minusToks), len(plusToks)
 	if m == 0 || n == 0 {
@@ -148,15 +149,20 @@ func (d *Differ) lcsKeptTokens(minusToks, plusToks []intralineToken) ([]bool, []
 	}
 
 	// build LCS DP table
+	nonWhitespaceWeight := min(m, n) + 1
 	dp := make([][]int, m+1)
 	for i := range dp {
 		dp[i] = make([]int, n+1)
 	}
 	for i := 1; i <= m; i++ {
+		weight := nonWhitespaceWeight
+		if d.isWhitespaceToken(minusToks[i-1]) {
+			weight = 1
+		}
 		for j := 1; j <= n; j++ {
 			switch {
 			case minusToks[i-1].text == plusToks[j-1].text:
-				dp[i][j] = dp[i-1][j-1] + 1
+				dp[i][j] = dp[i-1][j-1] + weight
 			case dp[i-1][j] >= dp[i][j-1]:
 				dp[i][j] = dp[i-1][j]
 			default:
