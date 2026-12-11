@@ -370,7 +370,9 @@ $REVDIFF_CMD; rc=\$?; printf "%s" "\$rc" > $(sq "$SENTINEL").tmp && mv -f $(sq "
 LAUNCHER
     chmod +x "$LAUNCH_SCRIPT"
 
-    CMUX_NEW=$(cmux new-split down 2>&1) || true
+    # cmux 0.64+ leaves a new split unfocused unless asked; --focus goes after the direction
+    # because older cmux takes the first argument as the direction and ignores the rest
+    CMUX_NEW=$(cmux new-split down --focus true 2>&1) || true
     CMUX_SURF=$(echo "$CMUX_NEW" | grep -o 'surface:[0-9]*' | head -1 || true)
 
     # bail explicitly when we can't identify the new surface — otherwise

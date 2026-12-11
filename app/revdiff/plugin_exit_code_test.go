@@ -1331,6 +1331,39 @@ func TestGhosttySplitSetsTitle(t *testing.T) {
 	}
 }
 
+// regression: cmux 0.64 opens a split without keyboard focus unless asked (#488)
+func TestCmuxSplitTakesFocus(t *testing.T) {
+	t.Parallel()
+	root := testRepoRoot(t)
+	planFile := filepath.Join(t.TempDir(), "plan.md")
+	writeTestFile(t, planFile, "# Plan\n")
+	launchers := []struct {
+		name string
+		path string
+		args []string
+	}{
+		{name: "claude", path: ".claude-plugin/skills/revdiff/scripts/launch-revdiff.sh"},
+		{name: "codex", path: "plugins/codex/skills/revdiff/scripts/launch-revdiff.sh"},
+		{name: "plan review", path: "plugins/revdiff-planning/scripts/launch-plan-review.sh", args: []string{planFile}},
+	}
+
+	backend := launcherBackend{name: "cmux", command: "cmux", env: map[string]string{"CMUX_SURFACE_ID": "1"}}
+	for _, launcher := range launchers {
+		t.Run(launcher.name, func(t *testing.T) {
+			t.Parallel()
+			env := fakeLauncherEnv(t, launcherRun{backend: backend, code: 0})
+			env["FAKE_CMUX_ARGS_FILE"] = filepath.Join(env["TMPDIR"], "cmux-args")
+
+			args := append([]string{filepath.Join(root, launcher.path)}, launcher.args...)
+			res := runTestCmd(t, cmdReq{dir: root, name: "bash", args: args, env: env})
+			require.Equal(t, 0, res.code, res.stderr)
+
+			assert.Equal(t, []string{"new-split down --focus true"},
+				callsWithPrefix(recordedCalls(t, env["FAKE_CMUX_ARGS_FILE"]), "new-split"))
+		})
+	}
+}
+
 // regression: tmux runs #() inside popup titles and window names, so a '#' must reach it as '##'
 func TestTmuxTitlesEscapeFormatChars(t *testing.T) {
 	if runtime.GOOS == "windows" {
