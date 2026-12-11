@@ -3061,6 +3061,63 @@ async function testFailedLaunchRestoresTUI(): Promise<void> {
 	}
 }
 
+function ompHostCtx() {
+	const host = {
+		suspends: 0,
+		requestRender() {},
+		size() {
+			return { columns: 80, rows: 24 };
+		},
+		async suspend<R>(run: () => Promise<R>): Promise<R> {
+			this.suspends++;
+			return await run();
+		},
+	};
+	const ctx = fakeCtx();
+	ctx.tui = host;
+	ctx.ui.custom = async (factory: any) => {
+		let value: unknown;
+		await factory(host, {}, {}, (next: unknown) => {
+			value = next;
+		});
+		return value;
+	};
+	return ctx;
+}
+
+async function testOmpHostSuspendsAroundReview(): Promise<void> {
+	const tempDir = mkdtempSync(path.join(tmpdir(), "pi-revdiff-omp-"));
+	const fakeBin = path.join(tempDir, "revdiff");
+	const notExecutable = path.join(tempDir, "revdiff-noexec");
+	writeExecutable(fakeBin, fakeRevdiffScript());
+	testWriteFileSync(notExecutable, "not executable\n");
+	try {
+		// regression #486: omp's custom() host has suspend() and no stop()/start(), so tui.stop() threw
+		await withEnv({ REVDIFF_BIN: fakeBin, FAKE_ARG_FILE: path.join(tempDir, "args.txt") }, async () => {
+			const pi = fakePi();
+			const ctx = ompHostCtx();
+			revdiffExtension(pi);
+			const result = await pi.tools.get("revdiff_review").execute("call-1", { args: "--only README.md" }, undefined, undefined, ctx);
+			testAssert(result.content[0].text.includes("Captured 1 annotation for README.md."), "omp host review should return annotations");
+			testAssert(ctx.tui.suspends === 1, "omp host review should suspend the tui exactly once");
+		});
+		await withEnv({ REVDIFF_BIN: notExecutable }, async () => {
+			const pi = fakePi();
+			const ctx = ompHostCtx();
+			revdiffExtension(pi);
+			const result = await pi.tools.get("revdiff_review").execute("call-1", { args: "--only README.md" }, undefined, undefined, ctx);
+			testAssert(result.content[0].text === "revdiff review did not complete.", "omp host spawn failure should return incomplete result");
+			testAssert(
+				ctx.ui.notifications.some((message: string) => message.includes("Failed to launch revdiff")),
+				"omp host spawn failure should notify the launch error",
+			);
+			testAssert(ctx.tui.suspends === 1, "omp host spawn failure should suspend the tui exactly once");
+		});
+	} finally {
+		rmSync(tempDir, { recursive: true, force: true });
+	}
+}
+
 async function testPiExitStopsRunningReview(): Promise<void> {
 	const tempDir = mkdtempSync(path.join(tmpdir(), "pi-revdiff-exit-"));
 	const fakeBin = path.join(tempDir, "revdiff");
@@ -3389,6 +3446,7 @@ await testHerdrBlockedDeliveredDuringReview();
 await testHerdrBlockedSkippedWithoutHerdrEnv();
 await testHerdrBlockedPairOnEarlyExits();
 await testFailedLaunchRestoresTUI();
+await testOmpHostSuspendsAroundReview();
 await testPiExitStopsRunningReview();
 await testArgumentResolution();
 await testRefLikePathArgKeepsRef();
