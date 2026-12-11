@@ -254,8 +254,8 @@ async function runDirectReview(ctx: ExtensionContext, launch: LaunchSpec, cwd: s
 	const exitCode = await ctx.ui.custom<number | null>(async (tui, _theme, _kb, done) => {
 		let result: Awaited<ReturnType<typeof spawnReview>>;
 		if (typeof (tui as { suspend?: unknown }).suspend === "function") {
-			// omp >= 19: the host tui has no stop()/start(); suspend() stops it, awaits fn, restarts and redraws.
-			result = await (tui as { suspend<T>(fn: () => Promise<T>): Promise<T> }).suspend(async () => {
+			// omp >= 19.2: the host tui has no stop()/start(); suspend() stops it, awaits fn, restarts and redraws.
+			result = await (tui as unknown as { suspend<T>(fn: () => Promise<T>): Promise<T> }).suspend(async () => {
 				process.stdout.write("\x1b[2J\x1b[H");
 				return spawnReview(revdiffBin, commandArgs, cwd);
 			});
