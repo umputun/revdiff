@@ -140,6 +140,9 @@ case "$cmd_name" in
         run_sh_c "$@"
         ;;
     cmux)
+        if [ -n "${FAKE_CMUX_ARGS_FILE:-}" ]; then
+            printf '%s\n' "$*" >> "$FAKE_CMUX_ARGS_FILE"
+        fi
         case "${1:-}" in
             new-split)
                 echo "OK surface:1"
