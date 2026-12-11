@@ -3061,16 +3061,20 @@ async function testFailedLaunchRestoresTUI(): Promise<void> {
 	}
 }
 
-function ompHostCtx() {
+function ompHostCtx(argFile = "") {
 	const host = {
 		suspends: 0,
+		ranInside: false,
 		requestRender() {},
 		size() {
 			return { columns: 80, rows: 24 };
 		},
 		async suspend<R>(run: () => Promise<R>): Promise<R> {
 			this.suspends++;
-			return await run();
+			const before = argFile !== "" && existsSync(argFile);
+			const result = await run();
+			this.ranInside = argFile !== "" && !before && existsSync(argFile);
+			return result;
 		},
 	};
 	const ctx = fakeCtx();
@@ -3093,13 +3097,15 @@ async function testOmpHostSuspendsAroundReview(): Promise<void> {
 	testWriteFileSync(notExecutable, "not executable\n");
 	try {
 		// regression #486: omp's custom() host has suspend() and no stop()/start(), so tui.stop() threw
-		await withEnv({ REVDIFF_BIN: fakeBin, FAKE_ARG_FILE: path.join(tempDir, "args.txt") }, async () => {
+		const argFile = path.join(tempDir, "args.txt");
+		await withEnv({ REVDIFF_BIN: fakeBin, FAKE_ARG_FILE: argFile }, async () => {
 			const pi = fakePi();
-			const ctx = ompHostCtx();
+			const ctx = ompHostCtx(argFile);
 			revdiffExtension(pi);
 			const result = await pi.tools.get("revdiff_review").execute("call-1", { args: "--only README.md" }, undefined, undefined, ctx);
 			testAssert(result.content[0].text.includes("Captured 1 annotation for README.md."), "omp host review should return annotations");
 			testAssert(ctx.tui.suspends === 1, "omp host review should suspend the tui exactly once");
+			testAssert(ctx.tui.ranInside, "omp host review should run revdiff while the tui is suspended");
 		});
 		await withEnv({ REVDIFF_BIN: notExecutable }, async () => {
 			const pi = fakePi();
