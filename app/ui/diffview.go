@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -464,7 +465,8 @@ func (m Model) renderWrappedDiffLine(b *strings.Builder, dl diff.DiffLine, textC
 	numGutter, blGutter := m.lineGutters(dl)
 	numBlank, blBlank := m.gutterBlanks()
 
-	visualLines := m.wrapContent(textContent, m.wrapWidth())
+	raw := strings.ReplaceAll(dl.Content, "\t", m.cfg.tabSpaces)
+	visualLines, hang := m.wrapRows(raw, textContent, m.wrapWidth())
 	for i, vl := range visualLines {
 		ng := numBlank
 		bg := blBlank
@@ -479,7 +481,8 @@ func (m Model) renderWrappedDiffLine(b *strings.Builder, dl diff.DiffLine, textC
 			// LineStyle stays add/remove/context, never SearchMatch), so the marker
 			// does not need the no-colors reverse-video fallback even on a search-matched
 			// row — pass false.
-			styled = m.styledWrapMarker(m.resolver.LineBg(dl.ChangeType), false) + m.styleDiffContent(dl.ChangeType, "", vl, hasHighlight, isSearchMatch)
+			lineBg := m.resolver.LineBg(dl.ChangeType)
+			styled = m.styledWrapMarker(lineBg, false) + m.styledHang(hang, lineBg) + m.styleDiffContent(dl.ChangeType, "", vl, hasHighlight, isSearchMatch)
 		}
 		styled = m.extendLineBg(styled, m.resolver.LineBg(dl.ChangeType))
 
@@ -503,8 +506,60 @@ func (m Model) wrappedLineCount(idx int) int {
 		return 1
 	}
 
-	_, textContent, _ := m.prepareLineContent(idx, dl)
-	return len(m.wrapContent(textContent, m.wrapWidth()))
+	raw, textContent, _ := m.prepareLineContent(idx, dl)
+	rows, _ := m.wrapRows(raw, textContent, m.wrapWidth())
+	return len(rows)
+}
+
+// mdLeadRe captures the structural lead of a markdown line: indentation and
+// blockquote markers (group 1), then an optional bullet or ordered-list marker
+// with an optional task box (group 2).
+var mdLeadRe = regexp.MustCompile(`^((?:[ ]*>[ ]?)*[ ]*)((?:[-*+]|\d{1,9}[.)])[ ]+(?:\[[ xX]\][ ]+)?)?`)
+
+// wrapLead returns the visible width of a line's lead and the hanging prefix
+// continuation rows should carry so they align under the first row's text.
+// any file hangs under its own indentation (vim's breakindent); markdown also
+// hangs under list markers and task boxes, and repeats blockquote markers so a
+// wrapped quote still reads as a quote.
+func (m Model) wrapLead(raw string) (width int, hang string) {
+	if !m.isMarkdownFile(m.file.name) {
+		ind := len(raw) - len(strings.TrimLeft(raw, " "))
+		return ind, strings.Repeat(" ", ind)
+	}
+	sm := mdLeadRe.FindStringSubmatch(raw)
+	if sm == nil {
+		return 0, ""
+	}
+	quote, list := sm[1], sm[2]
+	return len(quote) + len(list), quote + strings.Repeat(" ", len(list))
+}
+
+// wrapRows splits a line into visual rows. raw is the plain line text and
+// content the same text with ANSI styling (identical visible columns). the
+// lead is kept on the first row only and the rest wraps at the reduced width,
+// so continuation rows plus the returned hang prefix line up under the text.
+func (m Model) wrapRows(raw, content string, width int) (rows []string, hang string) {
+	leadW, hang := m.wrapLead(raw)
+	if leadW == 0 || leadW >= len(raw) || width-leadW < wrapMinContent || ansi.StringWidth(content) <= width {
+		return m.wrapContent(content, width), ""
+	}
+	head := ansi.Truncate(content, leadW, "")
+	rows = m.wrapContent(ansi.TruncateLeft(content, leadW, ""), width-leadW)
+	rows[0] = head + rows[0]
+	return rows, hang
+}
+
+// styledHang renders the hanging prefix of a continuation row in the muted
+// gutter color on the line background, like the ↪ marker before it.
+func (m Model) styledHang(hang string, bg style.Color) string {
+	if hang == "" || m.cfg.noColors {
+		return hang
+	}
+	if bg == "" {
+		bg = m.resolver.Color(style.ColorKeyDiffPaneBg)
+	}
+	muted := m.resolver.Color(style.ColorKeyMutedFg)
+	return string(bg) + string(muted) + hang + "\033[39m\033[49m"
 }
 
 // wrapContent wraps text content at the given width using word boundaries.

@@ -170,6 +170,7 @@ func (m Model) renderCollapsedAddLine(b *strings.Builder, idx int, dl diff.DiffL
 	// wrap mode: break long lines at word boundaries with continuation markers
 	if m.modes.wrap {
 		m.renderWrappedCollapsedLine(b, textContent, wrappedLineCtx{
+			raw:    lineContent,
 			gutter: gutter, numGutter: numGutter, blGutter: blGutter,
 			isCursor: isCursor, hasHighlight: hasHighlight,
 			isSearchMatch: isSearchMatch,
@@ -196,6 +197,8 @@ func (m Model) renderCollapsedAddLine(b *strings.Builder, idx int, dl diff.DiffL
 // wrappedLineCtx holds rendering context for a wrapped collapsed line,
 // reducing the parameter count of renderWrappedCollapsedLine.
 type wrappedLineCtx struct {
+	raw                         string // plain line text, used to find the hanging lead
+	hang                        string // hanging prefix for continuation rows
 	gutter, numGutter, blGutter string
 	isCursor, hasHighlight      bool
 	isSearchMatch               bool // true when the row is search-matched; drives no-colors marker fallback
@@ -206,7 +209,8 @@ type wrappedLineCtx struct {
 // renderWrappedCollapsedLine renders a collapsed add line with word wrapping, producing continuation lines with ↪ markers.
 func (m Model) renderWrappedCollapsedLine(b *strings.Builder, textContent string, ctx wrappedLineCtx) {
 	numBlank, blBlank := m.gutterBlanks()
-	visualLines := m.wrapContent(textContent, m.wrapWidth())
+	visualLines, hang := m.wrapRows(ctx.raw, textContent, m.wrapWidth())
+	ctx.hang = hang
 	for i, vl := range visualLines {
 		isFirst := i == 0
 		ng := numBlank
@@ -237,7 +241,7 @@ func (m Model) styleCollapsedWrapVisual(ctx wrappedLineCtx, vl string, isFirst b
 		}
 		return ctx.lineStyle.Render(ctx.gutter + vl)
 	}
-	marker := m.styledWrapMarker(ctx.bgColor, ctx.isSearchMatch)
+	marker := m.styledWrapMarker(ctx.bgColor, ctx.isSearchMatch) + m.styledHang(ctx.hang, ctx.bgColor)
 	if ctx.hasHighlight {
 		return marker + ctx.hlStyle.Render(vl)
 	}

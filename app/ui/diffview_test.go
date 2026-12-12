@@ -1844,3 +1844,43 @@ func TestModel_ApplyTheme_InvalidatesRenderCaches(t *testing.T) {
 	_, ok := m.renderCache.get(0, lineRenderFlags{})
 	assert.False(t, ok, "diff blocks bake in resolver colors and must not survive a theme change")
 }
+
+func TestModel_WrapLead(t *testing.T) {
+	m := testModel(nil, nil)
+	tests := []struct {
+		name, file, raw string
+		width           int
+		hang            string
+	}{
+		{name: "plain prose", file: "plan.md", raw: "Some text", width: 0, hang: ""},
+		{name: "bullet", file: "plan.md", raw: "- item text", width: 2, hang: "  "},
+		{name: "nested bullet", file: "plan.md", raw: "   - item text", width: 5, hang: "     "},
+		{name: "ordered", file: "plan.md", raw: "12. item text", width: 4, hang: "    "},
+		{name: "task box", file: "plan.md", raw: "- [ ] todo text", width: 6, hang: "      "},
+		{name: "blockquote keeps marker", file: "plan.md", raw: "> quoted text", width: 2, hang: "> "},
+		{name: "list in quote", file: "plan.md", raw: "> - item", width: 4, hang: ">   "},
+		{name: "code file uses indent only", file: "main.go", raw: "    - x", width: 4, hang: "    "},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m.file.name = tc.file
+			w, hang := m.wrapLead(tc.raw)
+			assert.Equal(t, tc.width, w)
+			assert.Equal(t, tc.hang, hang)
+		})
+	}
+}
+
+func TestModel_WrapRowsHangsListContinuations(t *testing.T) {
+	m := testModel(nil, nil)
+	m.file.name = "plan.md"
+	raw := "- keep the old implementation behind a feature flag so we can roll back"
+	rows, hang := m.wrapRows(raw, raw, 30)
+	require.Greater(t, len(rows), 1)
+	assert.Equal(t, "  ", hang)
+	assert.True(t, strings.HasPrefix(rows[0], "- keep"), "first row keeps the marker")
+	for _, r := range rows[1:] {
+		assert.LessOrEqual(t, ansi.StringWidth(r)+len(hang), 30, "continuation plus hang fits the width")
+		assert.False(t, strings.HasPrefix(r, " "), "continuation starts with text, the hang supplies the indent")
+	}
+}
