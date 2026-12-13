@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -221,11 +222,14 @@ func TestIncludeExcludeComposition(t *testing.T) {
 }
 
 func TestDetectVCS_Git(t *testing.T) {
-	// this test runs from inside the revdiff repo (which is a git repo)
-	vcsType, root := diff.DetectVCS(".")
+	dir := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(dir, ".git"), 0o750))
+	sub := filepath.Join(dir, "a", "b")
+	require.NoError(t, os.MkdirAll(sub, 0o750))
+
+	vcsType, root := diff.DetectVCS(sub)
 	assert.Equal(t, diff.VCSGit, vcsType)
-	assert.DirExists(t, root)
-	assert.NotEmpty(t, root)
+	assert.Equal(t, dir, root)
 }
 
 func TestDetectVCS_None(t *testing.T) {

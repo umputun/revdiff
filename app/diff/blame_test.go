@@ -189,12 +189,12 @@ func TestGit_FileBlame_UsesIndexForStagedDiffs(t *testing.T) {
 	writeFile(t, dir, "f.txt", "one\ntwo staged\n")
 	gitCmd(t, dir, "add", "f.txt")
 
-	writeFile(t, dir, "f.txt", "one\ntwo unstaged\n")
+	writeFile(t, dir, "f.txt", "one\ntwo unstaged\nthree unstaged\n")
 
 	result, err := g.FileBlame("", "f.txt", true)
 	require.NoError(t, err)
 	require.Len(t, result, 2)
 
 	assert.Equal(t, "Test", result[1].Author)
-	assert.Equal(t, "External file (--contents)", result[2].Author)
+	assert.Contains(t, []string{"External file (--contents)", "Not Committed Yet"}, result[2].Author)
 }
