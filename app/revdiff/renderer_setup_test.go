@@ -227,7 +227,9 @@ func TestDetectVCS_Git(t *testing.T) {
 	sub := filepath.Join(dir, "a", "b")
 	require.NoError(t, os.MkdirAll(sub, 0o750))
 
-	vcsType, root := diff.DetectVCS(sub)
+	t.Chdir(sub)
+
+	vcsType, root := diff.DetectVCS(".")
 	assert.Equal(t, diff.VCSGit, vcsType)
 	assert.Equal(t, dir, root)
 }
