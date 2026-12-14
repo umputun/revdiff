@@ -47,7 +47,7 @@ func ParseTOC(lines []diff.DiffLine, filename string) *TOC {
 		// opening fence: 3+ consecutive backticks or tildes (after optional indent).
 		// closing fence: same char, at least same length, only whitespace after.
 		trimmed := strings.TrimSpace(content)
-		ch, n := fencePrefix(trimmed)
+		ch, n := FencePrefix(trimmed)
 		switch {
 		case fenceChar == 0 && n >= 3:
 			fenceChar = ch
@@ -263,9 +263,9 @@ func (t *TOC) truncateTitle(title string, maxWidth int) string {
 	return string(runes[:end]) + "…"
 }
 
-// fencePrefix returns the fence character ('`' or '~') and count of leading consecutive
+// FencePrefix returns the fence character ('`' or '~') and count of leading consecutive
 // occurrences. returns (0, 0) if the string doesn't start with backticks or tildes.
-func fencePrefix(s string) (rune, int) {
+func FencePrefix(s string) (rune, int) {
 	if s == "" {
 		return 0, 0
 	}

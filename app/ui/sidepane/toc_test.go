@@ -778,7 +778,7 @@ func TestFencePrefix(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ch, n := fencePrefix(tt.input)
+			ch, n := FencePrefix(tt.input)
 			assert.Equal(t, tt.wantCh, ch)
 			assert.Equal(t, tt.wantLen, n)
 		})

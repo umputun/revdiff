@@ -311,6 +311,7 @@ type loadedFileState struct {
 	canceledLoadSeq  uint64                 // same-sequence request canceled by returning to the displayed file
 	canceledLoadPath string                 // path rejected for canceledLoadSeq
 	mdTOC            TOCComponent           // markdown table-of-contents (nil when not applicable)
+	fenced           []bool                 // markdown fence lines and fenced code, by line; set when wrap-hang is on
 	singleFile       bool                   // true when diff contains exactly one file
 }
 
@@ -333,6 +334,7 @@ type modelConfigState struct {
 	treeWidthRatio     int                // 1-10 units for file tree panel
 	tabSpaces          string             // spaces to replace tabs with
 	wrapIndent         int                // extra indent (in columns) for wrap continuation rows; 0 disables
+	wrapHang           bool               // hang wrapped markdown rows under their list/quote lead
 	annotRule          string             // cached: annotRuleGlyph, or "" for an empty marker
 	annotPrefix        string             // cached: marker + " "
 	annotFilePrefix    string             // cached: marker + " file: "
@@ -772,6 +774,7 @@ type ModelConfig struct {
 	NoConfirmReload   bool     // skip confirmation prompt when dropping annotations on reload
 	Wrap              bool     // enable line wrapping
 	WrapIndent        int      // extra indent (cols) for wrap continuation rows; 0 disables
+	WrapHang          bool     // hang wrapped markdown rows under their list/quote lead
 	PageOverlap       int      // rows carried over from the previous screen on page up/down; 0 disables
 	Collapsed         bool     // start in collapsed diff mode
 	CrossFileHunks    bool     // allow [ and ] to jump across file boundaries
@@ -953,6 +956,7 @@ func NewModel(cfg ModelConfig) (Model, error) {
 			treeWidthRatio:     cfg.TreeWidthRatio,
 			tabSpaces:          strings.Repeat(" ", cfg.TabWidth),
 			wrapIndent:         max(0, cfg.WrapIndent),
+			wrapHang:           cfg.WrapHang,
 			annotRule:          annotRule,
 			annotPrefix:        cfg.AnnotationMarker + " ",
 			annotFilePrefix:    cfg.AnnotationMarker + " file: ",

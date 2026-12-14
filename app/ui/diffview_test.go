@@ -637,7 +637,7 @@ func TestModel_StyledWrapMarker(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := m.styledWrapMarker(tt.bg, false)
+			got := m.styledWrapMarker(tt.bg, false, "")
 			assert.Equal(t, tt.wantStr, ansi.Strip(got), "visible content must be exactly ' ↪ '")
 			assert.Contains(t, got, mutedFg, "marker must use muted fg, matching « » indicators")
 			assert.Contains(t, got, tt.wantBg, "marker must carry the resolved line bg")
@@ -650,7 +650,7 @@ func TestModel_StyledWrapMarker(t *testing.T) {
 		plain := testModel(nil, nil)
 		plain.resolver = style.PlainResolver()
 		plain.cfg.noColors = true
-		got := plain.styledWrapMarker("", false)
+		got := plain.styledWrapMarker("", false, "")
 		assert.Equal(t, " ↪ ", got, "without colors the marker should carry no ANSI sequences")
 	})
 
@@ -658,7 +658,7 @@ func TestModel_StyledWrapMarker(t *testing.T) {
 		plain := testModel(nil, nil)
 		plain.resolver = style.PlainResolver()
 		plain.cfg.noColors = true
-		got := plain.styledWrapMarker("", true)
+		got := plain.styledWrapMarker("", true, "")
 		assert.Contains(t, got, "\033[7m", "search-matched marker must wrap in reverse video so it matches the SearchMatch lipgloss style in plain mode")
 		assert.Contains(t, got, "\033[27m", "search-matched marker must close the reverse video")
 		assert.Equal(t, " ↪ ", ansi.Strip(got), "visible glyph stays the same")
@@ -668,8 +668,8 @@ func TestModel_StyledWrapMarker(t *testing.T) {
 		mc := testModel(nil, nil)
 		mc.resolver = res
 		searchBg := style.Color("\033[48;2;102;85;34m")
-		gotSearch := mc.styledWrapMarker(searchBg, true)
-		gotNoSearch := mc.styledWrapMarker(searchBg, false)
+		gotSearch := mc.styledWrapMarker(searchBg, true, "")
+		gotNoSearch := mc.styledWrapMarker(searchBg, false, "")
 		assert.Equal(t, gotNoSearch, gotSearch, "colored path must not branch on searchMatch — caller controls bg")
 	})
 
@@ -677,7 +677,7 @@ func TestModel_StyledWrapMarker(t *testing.T) {
 		indent := testModel(nil, nil)
 		indent.resolver = res
 		indent.cfg.wrapIndent = 4
-		got := indent.styledWrapMarker(style.Color(addBg), false)
+		got := indent.styledWrapMarker(style.Color(addBg), false, "")
 		assert.Equal(t, " ↪     ", ansi.Strip(got), "marker plus 4 indent spaces visible")
 		assert.Contains(t, got, addBg, "indent padding stays on line bg")
 		assert.Equal(t, 1, strings.Count(got, "\033[49m"), "single bg reset at end of marker+indent")
@@ -688,7 +688,7 @@ func TestModel_StyledWrapMarker(t *testing.T) {
 		plain.resolver = style.PlainResolver()
 		plain.cfg.noColors = true
 		plain.cfg.wrapIndent = 3
-		got := plain.styledWrapMarker("", true)
+		got := plain.styledWrapMarker("", true, "")
 		assert.Equal(t, " ↪    ", ansi.Strip(got), "reverse-video marker must include the configured indent")
 	})
 
@@ -699,7 +699,7 @@ func TestModel_StyledWrapMarker(t *testing.T) {
 		narrow.layout.treeWidth = 0
 		narrow.file.singleFile = true
 		narrow.cfg.wrapIndent = 200 // far larger than the available content width
-		got := narrow.styledWrapMarker(style.Color(addBg), false)
+		got := narrow.styledWrapMarker(style.Color(addBg), false, "")
 		assert.Equal(t, " ↪ ", ansi.Strip(got), "clamp must drop the indent padding when pane is too narrow")
 		assert.Equal(t, 0, narrow.effectiveWrapIndent(), "effectiveWrapIndent should report 0 when clamped")
 	})
@@ -1843,4 +1843,193 @@ func TestModel_ApplyTheme_InvalidatesRenderCaches(t *testing.T) {
 	assert.Empty(t, m.annot.rowCache, "annotation rows must be cleared after applyTheme")
 	_, ok := m.renderCache.get(0, lineRenderFlags{})
 	assert.False(t, ok, "diff blocks bake in resolver colors and must not survive a theme change")
+}
+
+func TestModel_WrapLead(t *testing.T) {
+	m := testModel(nil, nil)
+	m.cfg.wrapHang = true
+	tests := []struct {
+		name, file, raw string
+		width           int
+		hang            string
+	}{
+		{name: "plain prose", file: "plan.md", raw: "Some text", width: 0, hang: ""},
+		{name: "bullet", file: "plan.md", raw: "- item text", width: 2, hang: "  "},
+		{name: "nested bullet", file: "plan.md", raw: "   - item text", width: 5, hang: "     "},
+		{name: "ordered", file: "plan.md", raw: "12. item text", width: 4, hang: "    "},
+		{name: "task box", file: "plan.md", raw: "- [ ] todo text", width: 6, hang: "      "},
+		{name: "blockquote keeps marker", file: "plan.md", raw: "> quoted text", width: 2, hang: "> "},
+		{name: "list in quote", file: "plan.md", raw: "> - item", width: 4, hang: ">   "},
+		{name: "code files get no lead", file: "main.go", raw: "    - x", width: 0, hang: ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m.file.name = tc.file
+			w, hang := m.wrapLead(0, tc.raw)
+			assert.Equal(t, tc.width, w)
+			assert.Equal(t, tc.hang, hang)
+		})
+	}
+
+	t.Run("off without --wrap-hang", func(t *testing.T) {
+		off := testModel(nil, nil)
+		off.file.name = "plan.md"
+		w, hang := off.wrapLead(0, "- item text")
+		assert.Zero(t, w)
+		assert.Empty(t, hang)
+	})
+
+	t.Run("fenced lines get no lead", func(t *testing.T) {
+		m.file.name = "plan.md"
+		m.file.fenced = []bool{false, true}
+		w, _ := m.wrapLead(0, "> quoted")
+		assert.Equal(t, 2, w)
+		w, hang := m.wrapLead(1, "> echo $HOME")
+		assert.Zero(t, w, "a > line inside a fence is code, not a quote")
+		assert.Empty(t, hang)
+	})
+}
+
+func TestMarkdownFences(t *testing.T) {
+	ctx := func(s string) diff.DiffLine { return diff.DiffLine{Content: s, ChangeType: diff.ChangeContext} }
+	add := func(s string) diff.DiffLine { return diff.DiffLine{Content: s, ChangeType: diff.ChangeAdd} }
+	rm := func(s string) diff.DiffLine { return diff.DiffLine{Content: s, ChangeType: diff.ChangeRemove} }
+	tests := []struct {
+		name  string
+		lines []diff.DiffLine
+		want  []bool
+	}{
+		{name: "backticks", lines: []diff.DiffLine{ctx("> quote"), ctx("```sh"), ctx("> prompt"), ctx("```"), ctx("> quote")},
+			want: []bool{false, true, true, true, false}},
+		{name: "tildes", lines: []diff.DiffLine{ctx("~~~"), ctx("- item"), ctx("~~~"), ctx("- item")},
+			want: []bool{true, true, true, false}},
+		{name: "closing fence needs the same character", lines: []diff.DiffLine{ctx("```"), ctx("~~~"), ctx("x"), ctx("```"), ctx("after")},
+			want: []bool{true, true, true, true, false}},
+		{name: "closing fence must be at least as long", lines: []diff.DiffLine{ctx("````"), ctx("```"), ctx("x"), ctx("````"), ctx("after")},
+			want: []bool{true, true, true, true, false}},
+		{name: "text after a fence does not close it", lines: []diff.DiffLine{ctx("```"), ctx("``` not a close"), ctx("```"), ctx("after")},
+			want: []bool{true, true, true, false}},
+		{name: "changed fence line in a diff does not flip the state twice",
+			lines: []diff.DiffLine{rm("```sh"), add("```bash"), ctx("> prompt"), ctx("```"), ctx("> quote")},
+			want:  []bool{true, true, true, true, false}},
+		{name: "context follows the new side", lines: []diff.DiffLine{rm("```"), ctx("> now a quote"), rm("```")},
+			want: []bool{true, false, true}},
+		{name: "dividers are skipped", lines: []diff.DiffLine{ctx("```"), {ChangeType: diff.ChangeDivider}, ctx("x")},
+			want: []bool{true, false, true}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m := testModel(nil, nil)
+			m.file.lines = tc.lines
+			assert.Equal(t, tc.want, m.markdownFences())
+		})
+	}
+}
+
+// wrapHangModel returns a single-file wrap-mode model for plan.md with --wrap-hang on.
+func wrapHangModel(lines []diff.DiffLine, indent int, collapsed bool) Model {
+	m := testModel([]string{"plan.md"}, map[string][]diff.DiffLine{"plan.md": lines})
+	m.cfg.wrapHang = true
+	m.cfg.wrapIndent = indent
+	m.modes.wrap = true
+	m.modes.collapsed.enabled = collapsed
+	m.layout.width = 50
+	m.layout.treeWidth = 0
+	m.file.singleFile = true
+	result, _ := m.Update(fileLoadedMsg{file: "plan.md", lines: lines})
+	return result.(Model)
+}
+
+// textCol returns the visible column where a wrapped row's text starts: after the
+// ↪ marker and its padding on continuation rows, at sub on the first row.
+func textCol(t *testing.T, row, sub string) int {
+	t.Helper()
+	if before, rest, ok := strings.Cut(row, "↪"); ok {
+		return ansi.StringWidth(before) + 1 + len(rest) - len(strings.TrimLeft(rest, " "))
+	}
+	before, _, ok := strings.Cut(row, sub)
+	require.True(t, ok, "%q not found in row %q", sub, row)
+	return ansi.StringWidth(before)
+}
+
+func TestModel_WrapRowsHangsListContinuations(t *testing.T) {
+	raw := "- keep the old implementation behind a feature flag so we can roll back"
+	m := wrapHangModel([]diff.DiffLine{{NewNum: 1, Content: raw, ChangeType: diff.ChangeContext}}, 0, false)
+	rows, hang := m.wrapRows(0, raw, raw)
+	require.Greater(t, len(rows), 1)
+	assert.Equal(t, "  ", hang)
+	assert.True(t, strings.HasPrefix(rows[0], "- keep"), "first row keeps the marker")
+	for _, r := range rows[1:] {
+		assert.LessOrEqual(t, ansi.StringWidth(r)+len(hang), m.wrapBaseWidth(), "continuation plus hang fits the width")
+		assert.False(t, strings.HasPrefix(r, " "), "continuation starts with text, the hang supplies the indent")
+	}
+}
+
+// TestModel_WrapHangRenderMatchesRowCount renders through renderDiff in normal and
+// collapsed wrap mode, with --wrap-indent 0 and 2, and checks that every line draws
+// exactly wrappedLineCount rows, that the hang changes some lines' row count, and
+// that continuation rows start under the item text instead of stacking the indent.
+func TestModel_WrapHangRenderMatchesRowCount(t *testing.T) {
+	lines := []diff.DiffLine{
+		{NewNum: 1, Content: "- keep the old implementation behind a feature flag so we can roll back quickly", ChangeType: diff.ChangeContext},
+		{NewNum: 2, Content: "   - [ ] add metrics for lock wait time per shard so we can verify that the contention went away after the rollout", ChangeType: diff.ChangeAdd},
+		{NewNum: 3, Content: "> the migration must not change the serialized session format for existing clients", ChangeType: diff.ChangeContext},
+		{NewNum: 4, Content: "plain prose has no lead, so it wraps the same way with or without the hang option", ChangeType: diff.ChangeContext},
+		{NewNum: 5, Content: "```sh", ChangeType: diff.ChangeContext},
+		{NewNum: 6, Content: "> echo this shell prompt inside a fence is long enough to wrap onto another row", ChangeType: diff.ChangeContext},
+		{NewNum: 7, Content: "```", ChangeType: diff.ChangeContext},
+	}
+	for _, collapsed := range []bool{false, true} {
+		for _, indent := range []int{0, 2} {
+			t.Run(fmt.Sprintf("collapsed=%v/indent=%d", collapsed, indent), func(t *testing.T) {
+				m := wrapHangModel(lines, indent, collapsed)
+				rows := strings.Split(strings.TrimSuffix(ansi.Strip(m.renderDiff()), "\n"), "\n")
+
+				var drawn [][]string // rendered rows per line; a row without ↪ starts the next line
+				for _, r := range rows {
+					if strings.Contains(r, "↪") && len(drawn) > 0 {
+						drawn[len(drawn)-1] = append(drawn[len(drawn)-1], r)
+						continue
+					}
+					drawn = append(drawn, []string{r})
+				}
+				require.Len(t, drawn, len(lines))
+
+				off := m
+				off.cfg.wrapHang = false
+				changed := false
+				for i := range lines {
+					assert.Len(t, drawn[i], m.wrappedLineCount(i), "line %d draws wrappedLineCount rows", i)
+					changed = changed || off.wrappedLineCount(i) != m.wrappedLineCount(i)
+				}
+				assert.True(t, changed, "the hang changes the row count of at least one line")
+
+				require.Greater(t, len(drawn[0]), 1)
+				assert.Equal(t, textCol(t, drawn[0][0], "keep"), textCol(t, drawn[0][1], ""),
+					"bullet continuation starts under the item text, --wrap-indent does not stack on the hang")
+				// the added line is the one collapsed mode draws through renderWrappedCollapsedLine
+				require.Greater(t, len(drawn[1]), 1)
+				assert.Equal(t, textCol(t, drawn[1][0], "add"), textCol(t, drawn[1][1], ""),
+					"task item continuation starts under the item text")
+				assert.Contains(t, drawn[2][1], "↪ > ", "quote continuation repeats the > marker")
+				require.Greater(t, len(drawn[5]), 1)
+				assert.NotContains(t, drawn[5][1], "↪ >", "a > line inside a fence is code, not a quote")
+			})
+		}
+	}
+}
+
+func TestModel_StyledWrapMarkerHang(t *testing.T) {
+	m := testModel(nil, nil)
+	m.layout.width = 60
+	m.layout.treeWidth = 0
+	m.file.singleFile = true
+	m.cfg.wrapIndent = 2
+
+	assert.Equal(t, " ↪ >   ", ansi.Strip(m.styledWrapMarker("", false, ">   ")), "hang replaces the indent padding")
+	assert.Equal(t, " ↪   ", ansi.Strip(m.styledWrapMarker("", false, "")), "no hang keeps the indent padding")
+
+	m.cfg.noColors = true
+	assert.Equal(t, "\033[7m ↪ >   \033[27m", m.styledWrapMarker("", true, ">   "),
+		"no-colors search match reverses the hang with the marker")
 }
