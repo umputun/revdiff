@@ -11,6 +11,7 @@ import (
 	"github.com/mattn/go-runewidth"
 
 	"github.com/umputun/revdiff/app/diff"
+	"github.com/umputun/revdiff/app/ui/sidepane"
 	"github.com/umputun/revdiff/app/ui/style"
 	"github.com/umputun/revdiff/app/ui/worddiff"
 )
@@ -430,7 +431,7 @@ func (m Model) renderDiffLine(b *strings.Builder, idx int, dl diff.DiffLine) {
 
 	// wrap mode: break long lines at word boundaries (dividers are short, skip them)
 	if m.modes.wrap && dl.ChangeType != diff.ChangeDivider {
-		m.renderWrappedDiffLine(b, dl, textContent, hasHighlight, isCursor, isSearchMatch)
+		m.renderWrappedDiffLine(b, idx, dl, textContent, hasHighlight, isCursor, isSearchMatch)
 		return
 	}
 
@@ -461,12 +462,12 @@ func (m Model) renderDiffLine(b *strings.Builder, idx int, dl diff.DiffLine) {
 }
 
 // renderWrappedDiffLine renders a diff line with word wrapping, producing continuation lines with ↪ markers.
-func (m Model) renderWrappedDiffLine(b *strings.Builder, dl diff.DiffLine, textContent string, hasHighlight, isCursor, isSearchMatch bool) {
+func (m Model) renderWrappedDiffLine(b *strings.Builder, idx int, dl diff.DiffLine, textContent string, hasHighlight, isCursor, isSearchMatch bool) {
 	numGutter, blGutter := m.lineGutters(dl)
 	numBlank, blBlank := m.gutterBlanks()
 
 	raw := strings.ReplaceAll(dl.Content, "\t", m.cfg.tabSpaces)
-	visualLines, hang := m.wrapRows(raw, textContent, m.wrapWidth())
+	visualLines, hang := m.wrapRows(idx, raw, textContent)
 	for i, vl := range visualLines {
 		ng := numBlank
 		bg := blBlank
@@ -481,8 +482,7 @@ func (m Model) renderWrappedDiffLine(b *strings.Builder, dl diff.DiffLine, textC
 			// LineStyle stays add/remove/context, never SearchMatch), so the marker
 			// does not need the no-colors reverse-video fallback even on a search-matched
 			// row — pass false.
-			lineBg := m.resolver.LineBg(dl.ChangeType)
-			styled = m.styledWrapMarker(lineBg, false) + m.styledHang(hang, lineBg) + m.styleDiffContent(dl.ChangeType, "", vl, hasHighlight, isSearchMatch)
+			styled = m.styledWrapMarker(m.resolver.LineBg(dl.ChangeType), false, hang) + m.styleDiffContent(dl.ChangeType, "", vl, hasHighlight, isSearchMatch)
 		}
 		styled = m.extendLineBg(styled, m.resolver.LineBg(dl.ChangeType))
 
@@ -496,7 +496,8 @@ func (m Model) renderWrappedDiffLine(b *strings.Builder, dl diff.DiffLine, textC
 
 // wrappedLineCount returns the number of visual rows a diff line occupies.
 // returns 1 when wrap mode is off or for divider lines.
-// stays in sync with renderWrappedDiffLine by using the same wrapContent method and width calculation.
+// stays in sync with both renderers (renderWrappedDiffLine and renderWrappedCollapsedLine)
+// because all three split lines with the same wrapRows call.
 func (m Model) wrappedLineCount(idx int) int {
 	if !m.modes.wrap || idx < 0 || idx >= len(m.file.lines) {
 		return 1
@@ -507,7 +508,7 @@ func (m Model) wrappedLineCount(idx int) int {
 	}
 
 	raw, textContent, _ := m.prepareLineContent(idx, dl)
-	rows, _ := m.wrapRows(raw, textContent, m.wrapWidth())
+	rows, _ := m.wrapRows(idx, raw, textContent)
 	return len(rows)
 }
 
@@ -516,15 +517,17 @@ func (m Model) wrappedLineCount(idx int) int {
 // with an optional task box (group 2).
 var mdLeadRe = regexp.MustCompile(`^((?:[ ]*>[ ]?)*[ ]*)((?:[-*+]|\d{1,9}[.)])[ ]+(?:\[[ xX]\][ ]+)?)?`)
 
-// wrapLead returns the visible width of a line's lead and the hanging prefix
-// continuation rows should carry so they align under the first row's text.
-// any file hangs under its own indentation (vim's breakindent); markdown also
-// hangs under list markers and task boxes, and repeats blockquote markers so a
-// wrapped quote still reads as a quote.
-func (m Model) wrapLead(raw string) (width int, hang string) {
-	if !m.isMarkdownFile(m.file.name) {
-		ind := len(raw) - len(strings.TrimLeft(raw, " "))
-		return ind, strings.Repeat(" ", ind)
+// wrapLead returns the visible width of a markdown line's lead and the hanging
+// prefix its continuation rows carry so they line up under the first row's text:
+// list markers and task boxes hang, blockquote markers repeat so a wrapped quote
+// still reads as a quote. only with --wrap-hang, only for markdown files, and
+// never for fence lines or fenced code, whose text is not markdown structure.
+func (m Model) wrapLead(idx int, raw string) (width int, hang string) {
+	if !m.cfg.wrapHang || !m.isMarkdownFile(m.file.name) {
+		return 0, ""
+	}
+	if idx >= 0 && idx < len(m.file.fenced) && m.file.fenced[idx] {
+		return 0, ""
 	}
 	sm := mdLeadRe.FindStringSubmatch(raw)
 	if sm == nil {
@@ -534,32 +537,72 @@ func (m Model) wrapLead(raw string) (width int, hang string) {
 	return len(quote) + len(list), quote + strings.Repeat(" ", len(list))
 }
 
-// wrapRows splits a line into visual rows. raw is the plain line text and
-// content the same text with ANSI styling (identical visible columns). the
-// lead is kept on the first row only and the rest wraps at the reduced width,
-// so continuation rows plus the returned hang prefix line up under the text.
-func (m Model) wrapRows(raw, content string, width int) (rows []string, hang string) {
-	leadW, hang := m.wrapLead(raw)
-	if leadW == 0 || leadW >= len(raw) || width-leadW < wrapMinContent || ansi.StringWidth(content) <= width {
-		return m.wrapContent(content, width), ""
+// markdownFences marks the lines of a markdown file that are fence lines or sit
+// inside fenced code, with the TOC's rules: an opening fence is 3+ backticks or
+// tildes, a closing fence uses the same character, is at least as long and has
+// nothing else on the line. in a diff the old side (context and removed lines)
+// and the new side (context and added lines) are tracked separately, so a
+// changed fence line does not flip the state twice; context lines follow the
+// new side.
+func markdownFences(lines []diff.DiffLine) []bool {
+	fenced := make([]bool, len(lines))
+	var oldSide, newSide fenceState
+	for i, dl := range lines {
+		switch dl.ChangeType {
+		case diff.ChangeDivider:
+		case diff.ChangeRemove:
+			fenced[i] = oldSide.step(dl.Content)
+		case diff.ChangeAdd:
+			fenced[i] = newSide.step(dl.Content)
+		default:
+			oldSide.step(dl.Content)
+			fenced[i] = newSide.step(dl.Content)
+		}
 	}
-	head := ansi.Truncate(content, leadW, "")
-	rows = m.wrapContent(ansi.TruncateLeft(content, leadW, ""), width-leadW)
-	rows[0] = head + rows[0]
-	return rows, hang
+	return fenced
 }
 
-// styledHang renders the hanging prefix of a continuation row in the muted
-// gutter color on the line background, like the ↪ marker before it.
-func (m Model) styledHang(hang string, bg style.Color) string {
-	if hang == "" || m.cfg.noColors {
-		return hang
+// fenceState tracks one side of a markdown file through fenced code blocks.
+type fenceState struct {
+	char rune // '`' or '~' while inside a fenced block, 0 outside
+	size int  // length of the opening fence
+}
+
+// step advances the state over one line and reports whether the line is a
+// fence line or inside fenced code.
+func (f *fenceState) step(content string) bool {
+	trimmed := strings.TrimSpace(content)
+	ch, n := sidepane.FencePrefix(trimmed)
+	switch {
+	case f.char == 0 && n >= 3:
+		f.char, f.size = ch, n
+		return true
+	case f.char != 0 && ch == f.char && n >= f.size && strings.TrimSpace(trimmed[n:]) == "":
+		f.char, f.size = 0, 0
+		return true
 	}
-	if bg == "" {
-		bg = m.resolver.Color(style.ColorKeyDiffPaneBg)
+	return f.char != 0
+}
+
+// wrapRows splits line idx into visual rows. raw is the plain line text and
+// content the same text with ANSI styling (identical visible columns). a line
+// with a hanging lead keeps the lead on its first row and wraps the rest at the
+// width left after it; its continuation rows draw the returned hang in place of
+// the --wrap-indent padding, so it wraps against wrapBaseWidth with no indent
+// reserved. other lines wrap at wrapWidth as before.
+func (m Model) wrapRows(idx int, raw, content string) (rows []string, hang string) {
+	base := m.wrapBaseWidth()
+	leadW, hang := m.wrapLead(idx, raw)
+	if leadW == 0 || leadW >= len(raw) || base-leadW < wrapMinContent {
+		return m.wrapContent(content, m.wrapWidth()), ""
 	}
-	muted := m.resolver.Color(style.ColorKeyMutedFg)
-	return string(bg) + string(muted) + hang + "\033[39m\033[49m"
+	if ansi.StringWidth(content) <= base {
+		return []string{content}, ""
+	}
+	head := ansi.Truncate(content, leadW, "")
+	rows = m.wrapContent(ansi.TruncateLeft(content, leadW, ""), base-leadW)
+	rows[0] = head + rows[0]
+	return rows, hang
 }
 
 // wrapContent wraps text content at the given width using word boundaries.
@@ -677,12 +720,11 @@ func (m Model) wrapPrefixForHighlight(prefix string, fg style.Color, hasHighligh
 //
 // In --no-colors mode without search match, all color lookups return empty and
 // the marker degrades to plain " ↪ " plus the indent spaces.
-func (m Model) styledWrapMarker(bg style.Color, searchMatch bool) string {
+func (m Model) styledWrapMarker(bg style.Color, searchMatch bool, hang string) string {
 	if m.cfg.noColors && searchMatch {
-		indent := m.effectiveWrapIndent()
-		pad := ""
-		if indent > 0 {
-			pad = strings.Repeat(" ", indent)
+		pad := hang // a hang replaces the --wrap-indent padding
+		if pad == "" {
+			pad = strings.Repeat(" ", m.effectiveWrapIndent())
 		}
 		return "\033[7m ↪ " + pad + "\033[27m"
 	}
@@ -698,11 +740,11 @@ func (m Model) styledWrapMarker(bg style.Color, searchMatch bool) string {
 	if muted != "" {
 		b.WriteString(string(muted))
 	}
-	b.WriteString(" ↪ ")
+	b.WriteString(" ↪ " + hang) // the hang (blockquote markers included) stays in the marker's muted color
 	if muted != "" {
 		b.WriteString("\033[39m")
 	}
-	if indent > 0 {
+	if hang == "" && indent > 0 {
 		b.WriteString(strings.Repeat(" ", indent))
 	}
 	if bg != "" {
@@ -852,11 +894,17 @@ const (
 // disabled for this render so wrap mode stays usable. wrap mode skips horizontal
 // scroll, so a sub-zero return here would let long lines overflow the pane.
 func (m Model) wrapWidth() int {
-	base := m.diffContentWidth() - wrapGutterWidth - m.gutterExtra()
+	base := m.wrapBaseWidth()
 	if base-m.cfg.wrapIndent < wrapMinContent {
 		return base
 	}
 	return base - m.cfg.wrapIndent
+}
+
+// wrapBaseWidth returns the width wrapped content gets before any --wrap-indent
+// reservation: diff content width minus the gutter prefix and extra gutters.
+func (m Model) wrapBaseWidth() int {
+	return m.diffContentWidth() - wrapGutterWidth - m.gutterExtra()
 }
 
 // effectiveWrapIndent returns the wrap-indent that is actually applied for the
@@ -864,7 +912,7 @@ func (m Model) wrapWidth() int {
 // indent padding stays in sync — when wrapWidth disables the indent due to a
 // narrow pane, the marker likewise emits no indent padding.
 func (m Model) effectiveWrapIndent() int {
-	base := m.diffContentWidth() - wrapGutterWidth - m.gutterExtra()
+	base := m.wrapBaseWidth()
 	if base-m.cfg.wrapIndent < wrapMinContent {
 		return 0
 	}

@@ -170,7 +170,7 @@ func (m Model) renderCollapsedAddLine(b *strings.Builder, idx int, dl diff.DiffL
 	// wrap mode: break long lines at word boundaries with continuation markers
 	if m.modes.wrap {
 		m.renderWrappedCollapsedLine(b, textContent, wrappedLineCtx{
-			raw:    lineContent,
+			idx: idx, raw: lineContent,
 			gutter: gutter, numGutter: numGutter, blGutter: blGutter,
 			isCursor: isCursor, hasHighlight: hasHighlight,
 			isSearchMatch: isSearchMatch,
@@ -197,6 +197,7 @@ func (m Model) renderCollapsedAddLine(b *strings.Builder, idx int, dl diff.DiffL
 // wrappedLineCtx holds rendering context for a wrapped collapsed line,
 // reducing the parameter count of renderWrappedCollapsedLine.
 type wrappedLineCtx struct {
+	idx                         int    // line index, used to skip fenced code
 	raw                         string // plain line text, used to find the hanging lead
 	hang                        string // hanging prefix for continuation rows
 	gutter, numGutter, blGutter string
@@ -209,7 +210,7 @@ type wrappedLineCtx struct {
 // renderWrappedCollapsedLine renders a collapsed add line with word wrapping, producing continuation lines with ↪ markers.
 func (m Model) renderWrappedCollapsedLine(b *strings.Builder, textContent string, ctx wrappedLineCtx) {
 	numBlank, blBlank := m.gutterBlanks()
-	visualLines, hang := m.wrapRows(ctx.raw, textContent, m.wrapWidth())
+	visualLines, hang := m.wrapRows(ctx.idx, ctx.raw, textContent)
 	ctx.hang = hang
 	for i, vl := range visualLines {
 		isFirst := i == 0
@@ -241,7 +242,7 @@ func (m Model) styleCollapsedWrapVisual(ctx wrappedLineCtx, vl string, isFirst b
 		}
 		return ctx.lineStyle.Render(ctx.gutter + vl)
 	}
-	marker := m.styledWrapMarker(ctx.bgColor, ctx.isSearchMatch) + m.styledHang(ctx.hang, ctx.bgColor)
+	marker := m.styledWrapMarker(ctx.bgColor, ctx.isSearchMatch, ctx.hang)
 	if ctx.hasHighlight {
 		return marker + ctx.hlStyle.Render(vl)
 	}
@@ -313,7 +314,7 @@ func (m Model) renderDeletePlaceholder(b *strings.Builder, idx, hunkStart int) {
 				bg = blGutter
 				styled = lineStyle.Render(" - " + vl)
 			} else {
-				styled = m.styledWrapMarker(bgColor, isSearchMatch) + lineStyle.Render(vl)
+				styled = m.styledWrapMarker(bgColor, isSearchMatch, "") + lineStyle.Render(vl)
 			}
 			styled = m.extendLineBg(styled, bgColor)
 

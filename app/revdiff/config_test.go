@@ -275,6 +275,35 @@ func TestParseArgs_WrapIndent(t *testing.T) {
 	})
 }
 
+func TestParseArgs_WrapHang(t *testing.T) {
+	t.Run("default is off", func(t *testing.T) {
+		opts, err := parseArgs(noConfigArgs(t))
+		require.NoError(t, err)
+		assert.False(t, opts.WrapHang)
+	})
+
+	t.Run("flag", func(t *testing.T) {
+		opts, err := parseArgs(append(noConfigArgs(t), "--wrap-hang"))
+		require.NoError(t, err)
+		assert.True(t, opts.WrapHang)
+	})
+
+	t.Run("env", func(t *testing.T) {
+		t.Setenv("REVDIFF_WRAP_HANG", "true")
+		opts, err := parseArgs(noConfigArgs(t))
+		require.NoError(t, err)
+		assert.True(t, opts.WrapHang)
+	})
+
+	t.Run("config file", func(t *testing.T) {
+		cfgPath := filepath.Join(t.TempDir(), "config")
+		require.NoError(t, os.WriteFile(cfgPath, []byte("[Application Options]\nwrap-hang = true\n"), 0o600))
+		opts, err := parseArgs([]string{"--config", cfgPath})
+		require.NoError(t, err)
+		assert.True(t, opts.WrapHang)
+	})
+}
+
 func TestParseArgs_Collapsed(t *testing.T) {
 	t.Run("flag", func(t *testing.T) {
 		opts, err := parseArgs(append(noConfigArgs(t), "--collapsed"))
@@ -1050,6 +1079,7 @@ func TestDumpConfig(t *testing.T) {
 	assert.Contains(t, output, "exit-code-on-annotations = false")
 	assert.Contains(t, output, "no-mouse = false")
 	assert.Contains(t, output, "wrap-indent = 0")
+	assert.Contains(t, output, "wrap-hang = false")
 	assert.Contains(t, output, "post-flush-command =")
 	assert.Contains(t, output, "[color options]")
 	assert.Contains(t, output, "color-accent = #D5895F")

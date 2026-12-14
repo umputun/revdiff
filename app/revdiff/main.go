@@ -244,6 +244,7 @@ func run(opts options) (int, error) {
 		NoTree:               opts.NoTree,
 		Wrap:                 opts.Wrap,
 		WrapIndent:           opts.WrapIndent,
+		WrapHang:             opts.WrapHang,
 		PageOverlap:          opts.PageOverlap,
 		Collapsed:            opts.Collapsed,
 		Compact:              opts.Compact,
