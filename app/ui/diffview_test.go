@@ -1919,7 +1919,9 @@ func TestMarkdownFences(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, markdownFences(tc.lines))
+			m := testModel(nil, nil)
+			m.file.lines = tc.lines
+			assert.Equal(t, tc.want, m.markdownFences())
 		})
 	}
 }
@@ -1940,12 +1942,14 @@ func wrapHangModel(lines []diff.DiffLine, indent int, collapsed bool) Model {
 
 // textCol returns the visible column where a wrapped row's text starts: after the
 // ↪ marker and its padding on continuation rows, at sub on the first row.
-func textCol(row, sub string) int {
-	if i := strings.Index(row, "↪"); i >= 0 {
-		rest := row[i+len("↪"):]
-		return ansi.StringWidth(row[:i]) + 1 + len(rest) - len(strings.TrimLeft(rest, " "))
+func textCol(t *testing.T, row, sub string) int {
+	t.Helper()
+	if before, rest, ok := strings.Cut(row, "↪"); ok {
+		return ansi.StringWidth(before) + 1 + len(rest) - len(strings.TrimLeft(rest, " "))
 	}
-	return ansi.StringWidth(row[:strings.Index(row, sub)])
+	before, _, ok := strings.Cut(row, sub)
+	require.True(t, ok, "%q not found in row %q", sub, row)
+	return ansi.StringWidth(before)
 }
 
 func TestModel_WrapRowsHangsListContinuations(t *testing.T) {
@@ -1971,6 +1975,9 @@ func TestModel_WrapHangRenderMatchesRowCount(t *testing.T) {
 		{NewNum: 2, Content: "   - [ ] add metrics for lock wait time per shard so we can verify that the contention went away after the rollout", ChangeType: diff.ChangeAdd},
 		{NewNum: 3, Content: "> the migration must not change the serialized session format for existing clients", ChangeType: diff.ChangeContext},
 		{NewNum: 4, Content: "plain prose has no lead, so it wraps the same way with or without the hang option", ChangeType: diff.ChangeContext},
+		{NewNum: 5, Content: "```sh", ChangeType: diff.ChangeContext},
+		{NewNum: 6, Content: "> echo this shell prompt inside a fence is long enough to wrap onto another row", ChangeType: diff.ChangeContext},
+		{NewNum: 7, Content: "```", ChangeType: diff.ChangeContext},
 	}
 	for _, collapsed := range []bool{false, true} {
 		for _, indent := range []int{0, 2} {
@@ -1998,9 +2005,15 @@ func TestModel_WrapHangRenderMatchesRowCount(t *testing.T) {
 				assert.True(t, changed, "the hang changes the row count of at least one line")
 
 				require.Greater(t, len(drawn[0]), 1)
-				assert.Equal(t, textCol(drawn[0][0], "keep"), textCol(drawn[0][1], ""),
+				assert.Equal(t, textCol(t, drawn[0][0], "keep"), textCol(t, drawn[0][1], ""),
 					"bullet continuation starts under the item text, --wrap-indent does not stack on the hang")
+				// the added line is the one collapsed mode draws through renderWrappedCollapsedLine
+				require.Greater(t, len(drawn[1]), 1)
+				assert.Equal(t, textCol(t, drawn[1][0], "add"), textCol(t, drawn[1][1], ""),
+					"task item continuation starts under the item text")
 				assert.Contains(t, drawn[2][1], "↪ > ", "quote continuation repeats the > marker")
+				require.Greater(t, len(drawn[5]), 1)
+				assert.NotContains(t, drawn[5][1], "↪ >", "a > line inside a fence is code, not a quote")
 			})
 		}
 	}

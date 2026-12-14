@@ -608,7 +608,7 @@ func (m Model) handleFileLoaded(msg fileLoadedMsg) (tea.Model, tea.Cmd) {
 	m.file.highlighted = m.highlighter.HighlightLines(msg.file, m.file.lines)
 	m.file.fenced = nil
 	if m.cfg.wrapHang && m.isMarkdownFile(msg.file) {
-		m.file.fenced = markdownFences(m.file.lines)
+		m.file.fenced = m.markdownFences()
 	}
 	m.recomputeIntraRanges()
 	m.file.lineWidths = m.computeLineWidths()

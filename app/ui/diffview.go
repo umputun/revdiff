@@ -326,13 +326,13 @@ func (m Model) renderDiff() string {
 // see it, because its single search state made every pair flip searchMatch and miss. Add a
 // state alongside any field added here, or the gap moves with you.
 //
-// Four inputs are absent because they are not comparable, and all four invalidate
+// Five inputs are absent because they are not comparable, and all five invalidate
 // through invalidateRenderCaches instead — see its doc for the contract: the style
-// resolver, file.blameData, file.highlighted and file.intraRanges. The last two are
-// additionally covered today by loadSeq/fileName (handleFileLoaded) and the wordDiff
-// key field, but that is a property of their current mutation sites, not a guarantee:
-// any new path that re-highlights or recomputes intra-line ranges owes an explicit
-// invalidation.
+// resolver, file.blameData, file.highlighted, file.intraRanges and file.fenced. The
+// last three are additionally covered today by loadSeq/fileName (handleFileLoaded)
+// and the wordDiff key field, but that is a property of their current mutation sites,
+// not a guarantee: any new path that re-highlights, recomputes intra-line ranges or
+// recomputes fence state owes an explicit invalidation.
 func (m Model) globalRenderKey() globalRenderKey {
 	k := globalRenderKey{
 		contentWidth: m.diffContentWidth(), scrollX: m.layout.scrollX,
@@ -431,7 +431,7 @@ func (m Model) renderDiffLine(b *strings.Builder, idx int, dl diff.DiffLine) {
 
 	// wrap mode: break long lines at word boundaries (dividers are short, skip them)
 	if m.modes.wrap && dl.ChangeType != diff.ChangeDivider {
-		m.renderWrappedDiffLine(b, idx, dl, textContent, hasHighlight, isCursor, isSearchMatch)
+		m.renderWrappedDiffLine(b, idx, dl, lineContent, textContent, hasHighlight, isCursor, isSearchMatch)
 		return
 	}
 
@@ -462,11 +462,12 @@ func (m Model) renderDiffLine(b *strings.Builder, idx int, dl diff.DiffLine) {
 }
 
 // renderWrappedDiffLine renders a diff line with word wrapping, producing continuation lines with ↪ markers.
-func (m Model) renderWrappedDiffLine(b *strings.Builder, idx int, dl diff.DiffLine, textContent string, hasHighlight, isCursor, isSearchMatch bool) {
+// raw is the plain line text from prepareLineContent, the same text wrappedLineCount
+// wraps, so drawing and counting can't drift apart.
+func (m Model) renderWrappedDiffLine(b *strings.Builder, idx int, dl diff.DiffLine, raw, textContent string, hasHighlight, isCursor, isSearchMatch bool) {
 	numGutter, blGutter := m.lineGutters(dl)
 	numBlank, blBlank := m.gutterBlanks()
 
-	raw := strings.ReplaceAll(dl.Content, "\t", m.cfg.tabSpaces)
 	visualLines, hang := m.wrapRows(idx, raw, textContent)
 	for i, vl := range visualLines {
 		ng := numBlank
@@ -521,7 +522,8 @@ var mdLeadRe = regexp.MustCompile(`^((?:[ ]*>[ ]?)*[ ]*)((?:[-*+]|\d{1,9}[.)])[ 
 // prefix its continuation rows carry so they line up under the first row's text:
 // list markers and task boxes hang, blockquote markers repeat so a wrapped quote
 // still reads as a quote. only with --wrap-hang, only for markdown files, and
-// never for fence lines or fenced code, whose text is not markdown structure.
+// not for fence lines or fenced code, whose text is not markdown structure.
+// fence state comes from markdownFences, which is best effort across hidden gaps.
 func (m Model) wrapLead(idx int, raw string) (width int, hang string) {
 	if !m.cfg.wrapHang || !m.isMarkdownFile(m.file.name) {
 		return 0, ""
@@ -543,11 +545,13 @@ func (m Model) wrapLead(idx int, raw string) (width int, hang string) {
 // nothing else on the line. in a diff the old side (context and removed lines)
 // and the new side (context and added lines) are tracked separately, so a
 // changed fence line does not flip the state twice; context lines follow the
-// new side.
-func markdownFences(lines []diff.DiffLine) []bool {
-	fenced := make([]bool, len(lines))
+// new side. tracking is best effort across hidden gaps: a hunk that starts
+// inside a fence after a divider (compact mode, multi-file stdin) is read as
+// outside it, because the opening fence is not among the loaded lines.
+func (m Model) markdownFences() []bool {
+	fenced := make([]bool, len(m.file.lines))
 	var oldSide, newSide fenceState
-	for i, dl := range lines {
+	for i, dl := range m.file.lines {
 		switch dl.ChangeType {
 		case diff.ChangeDivider:
 		case diff.ChangeRemove:
@@ -702,7 +706,9 @@ func (m Model) wrapPrefixForHighlight(prefix string, fg style.Color, hasHighligh
 // spaces (where N is m.effectiveWrapIndent — the configured wrapIndent unless
 // the pane is too narrow to keep enough content width, see wrapWidth) so
 // continuation content visually hangs under the first row's content rather than
-// aligning with new bullets/items at the same column. Matches the muted treatment
+// aligning with new bullets/items at the same column. A non-empty hang (the
+// --wrap-hang prefix from wrapRows) replaces that padding: it is drawn in the
+// marker's muted color right after the marker, and the indent is not added. Matches the muted treatment
 // of «/» horizontal scroll indicators (see scrollIndicatorANSI) — both gutter-chrome
 // glyphs use ColorKeyMutedFg via raw ANSI rather than going through lipgloss so
 // they do not inherit chroma syntax color or change-line foreground. The two
@@ -719,7 +725,8 @@ func (m Model) wrapPrefixForHighlight(prefix string, fg style.Color, hasHighligh
 // flipped bg to SearchBg, so searchMatch is a no-op on the colored path.
 //
 // In --no-colors mode without search match, all color lookups return empty and
-// the marker degrades to plain " ↪ " plus the indent spaces.
+// the marker degrades to plain " ↪ " plus the hang or the indent spaces; with a
+// search match the reverse-video wrap covers the hang too.
 func (m Model) styledWrapMarker(bg style.Color, searchMatch bool, hang string) string {
 	if m.cfg.noColors && searchMatch {
 		pad := hang // a hang replaces the --wrap-indent padding
@@ -1053,13 +1060,13 @@ func (c *diffRenderCache) put(idx int, flags lineRenderFlags, block string) {
 // the respective cache keys, so no call is needed on resize.
 //
 // This is the invalidation chokepoint for anything the caches read that a key cannot
-// capture. Four render inputs are not comparable and so cannot live in
-// globalRenderKey: the style resolver, file.blameData, file.highlighted and
-// file.intraRanges. A change to any of them is reflected only by calling this. The
-// last two are also covered today by loadSeq/fileName and the wordDiff key field
-// because of where they happen to be mutated, which is not something to rely on —
-// any new path that rebuilds the resolver, loads blame, re-highlights, or recomputes
-// intra-line ranges MUST call this.
+// capture. Five render inputs are not comparable and so cannot live in
+// globalRenderKey: the style resolver, file.blameData, file.highlighted,
+// file.intraRanges and file.fenced. A change to any of them is reflected only by
+// calling this. The last three are also covered today by loadSeq/fileName and the
+// wordDiff key field because of where they happen to be mutated, which is not
+// something to rely on — any new path that rebuilds the resolver, loads blame,
+// re-highlights, recomputes intra-line ranges or recomputes fence state MUST call this.
 func (m *Model) invalidateRenderCaches() {
 	clear(m.annot.rowCache)
 	m.renderCache.clear()
