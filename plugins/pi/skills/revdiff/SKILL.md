@@ -33,6 +33,7 @@ Tool examples:
 - `args: "--staged"`: review staged changes
 - `args: "--untracked"`: review untracked files with working-tree changes
 - `args: "--word-diff"`: highlight changed words inside paired add/remove lines
+- `args: "--wrap --wrap-hang --only docs/plan.md"`: wrap long lines and hang markdown list items, task items and quotes under their own text
 - `args: "--only README.md"`: review one standalone file
 - `args: "--all-files --exclude vendor"`: review all tracked files except vendor
 - `args: "--no-tree"`: review with the file tree pane hidden
@@ -117,6 +118,7 @@ Behavior:
 - If revdiff exits without captured annotations, report that no annotations were captured and stop.
 - When recent agent work created new untracked files, include `--untracked` so those files appear in the review tree.
 - When the change is mostly small edits inside existing lines (renames, signature changes, partial-line refactors), include `--word-diff` so the changed words are highlighted; skip it for changes that mostly add or remove whole blocks.
+- When the user asks for wrapped markdown lists and quotes to line up under their own text, include `--wrap --wrap-hang`; the hang applies to markdown files only.
 - Include `--filter-unreviewed` only when the user asks for the tree limited to files not marked reviewed; `F` toggles the same filter during the review.
 - Include `--cross-file-motion` only when the user asks for cursor motion to continue into adjacent files.
 - Include `--stop-at-annotations` only when the user asks for `[` and `]` to also stop at annotations outside hunks.
