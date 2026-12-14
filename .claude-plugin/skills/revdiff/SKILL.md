@@ -131,6 +131,8 @@ When you are launching revdiff for the user (e.g., right after a refactor or ana
 
 Pass `--word-diff` when the change is mostly small edits inside existing lines (renames, signature or argument changes, refactors that rewrite part of a line), so the changed words are highlighted within each paired add/remove line. Skip it when the change mostly adds or removes whole blocks. The `W` key toggles the same highlighting during the review.
 
+Pass `--wrap --wrap-hang` when the user asks for wrapped markdown lists, task items and quotes to line up under their own text. The hang applies to markdown files only; `w` still toggles wrap during the review.
+
 **When the review target is a repository other than the current working directory** (the change spans several repos, or the user names a repo path), launch once per repository and pass `--dir=<abs-path>` to the launcher. `<abs-path>` must be absolute: the shell does not expand `~` after `--dir=`. Run the Step 1 ref detection from inside that directory: `(cd <abs-path> && ${CLAUDE_SKILL_DIR}/scripts/detect-ref.sh)`. Relative paths in the other arguments (e.g. `--only`) resolve from `<abs-path>`, and the returned annotation paths are relative to that repository.
 
 Pass `--start-at-change` only when the user explicitly asks for that cursor preference; never infer it automatically.

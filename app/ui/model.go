@@ -300,6 +300,7 @@ type loadedFileState struct {
 	highlighted      []string               // pre-computed highlighted content, parallel to lines
 	intraRanges      [][]worddiff.Range     // per-line intra-line word-diff ranges, parallel to lines
 	lineWidths       []int                  // per-line rendered display width, parallel to lines
+	fenced           []bool                 // markdown fence lines and fenced code, parallel to lines; nil unless wrap-hang is on
 	adds             int                    // cached count of added lines
 	removes          int                    // cached count of removed lines
 	blameData        map[int]diff.BlameLine // blame info keyed by 1-based new line number
@@ -311,7 +312,6 @@ type loadedFileState struct {
 	canceledLoadSeq  uint64                 // same-sequence request canceled by returning to the displayed file
 	canceledLoadPath string                 // path rejected for canceledLoadSeq
 	mdTOC            TOCComponent           // markdown table-of-contents (nil when not applicable)
-	fenced           []bool                 // markdown fence lines and fenced code, by line; set when wrap-hang is on
 	singleFile       bool                   // true when diff contains exactly one file
 }
 
