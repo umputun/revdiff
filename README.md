@@ -91,7 +91,7 @@ The plugin requires one of the following terminals since Claude Code itself cann
 
 | Terminal | Overlay method | Detection |
 |----------|---------------|-----------|
-| **Rex** | `rex split --wait` of the agent's own block, zoomed to fill the window | `$TERM_PROGRAM=rex` + `$REX_SESSION` + `$REX_BLOCK` |
+| **Rex** | `rex split --wait` of the agent's own block, zoomed to fill the window | `$TERM_PROGRAM=rex` + `$REX_BLOCK` |
 | **agterm** | `agtermctl session overlay open … --block` (full-pane overlay, blocks until quit) | `$AGTERM_SESSION_ID` env var |
 | **tmux** | `display-popup` (blocks until quit) | `$TMUX` env var |
 | **Zellij** | `zellij run --floating` | `$ZELLIJ` env var |

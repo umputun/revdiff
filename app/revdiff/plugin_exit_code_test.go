@@ -241,7 +241,8 @@ func TestShellLaunchersPreserveAnnotationExitCode(t *testing.T) {
 
 // a rex server started from an agterm shell passes AGTERM_* to every block, so the rex branch
 // runs first, and only TERM_PROGRAM=rex makes stray REX_* ids count. `rex split --wait` returns
-// the inner shell's status, so the sentinel alone decides the exit code.
+// the inner shell's status, so the sentinel alone decides the exit code. rex 1.0 sets only
+// REX_BLOCK (#495); an older server's REX_SESSION must still reach -s.
 func TestShellLaunchersRexBackend(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {
@@ -263,10 +264,11 @@ func TestShellLaunchersRexBackend(t *testing.T) {
 			sentinel: "plan-review-done-*"},
 	}
 	annotations := "## file.go:1 (+)\ncomment\n"
-	rexIDs := map[string]string{"REX_SESSION": "session:1", "REX_BLOCK": "block:1"}
 	tests := []struct {
 		name       string
 		termRex    bool
+		olderRex   bool
+		noBlock    bool
 		fakeEnv    map[string]string
 		wantRex    bool
 		wantZoom   bool
@@ -276,7 +278,11 @@ func TestShellLaunchersRexBackend(t *testing.T) {
 	}{
 		{name: "rex wins over agterm", termRex: true, wantRex: true, wantZoom: true, wantCode: exitCodeAnnotations,
 			wantOutput: annotations},
+		{name: "older rex with a session id", termRex: true, olderRex: true, wantRex: true, wantZoom: true,
+			wantCode: exitCodeAnnotations, wantOutput: annotations},
 		{name: "stray rex ids keep agterm", wantCode: exitCodeAnnotations, wantOutput: annotations},
+		{name: "rex without a block id keeps agterm", termRex: true, olderRex: true, noBlock: true,
+			wantCode: exitCodeAnnotations, wantOutput: annotations},
 		{name: "split fails", termRex: true, fakeEnv: map[string]string{"FAKE_REX_SPLIT_FAIL": "1"}, wantRex: true,
 			wantCode: 1, wantStderr: []string{"Error: block block:2 closed", "revdiff did not finish in the rex split"}},
 		{name: "split returns 0 without a sentinel", termRex: true, fakeEnv: map[string]string{"FAKE_REX_NO_RUN": "1"},
@@ -289,7 +295,12 @@ func TestShellLaunchersRexBackend(t *testing.T) {
 			t.Run(launcher.name+"/"+tc.name, func(t *testing.T) {
 				t.Parallel()
 				backendEnv := map[string]string{"AGTERM_SESSION_ID": "sess-1"}
-				maps.Copy(backendEnv, rexIDs)
+				if !tc.noBlock {
+					backendEnv["REX_BLOCK"] = "block:1"
+				}
+				if tc.olderRex {
+					backendEnv["REX_SESSION"] = "session:1"
+				}
 				if tc.termRex {
 					backendEnv["TERM_PROGRAM"] = "rex"
 				}
@@ -318,11 +329,15 @@ func TestShellLaunchersRexBackend(t *testing.T) {
 				if tc.wantRex {
 					calls := recordedCalls(t, rexArgs)
 					require.NotEmpty(t, calls)
-					assert.True(t, strings.HasPrefix(calls[0], "split -s session:1 -b block:1 --split=right "), calls[0])
+					splitSession, zoomSession := "block:1", "block:2"
+					if tc.olderRex {
+						splitSession, zoomSession = "session:1", "session:1"
+					}
+					assert.True(t, strings.HasPrefix(calls[0], "split -s "+splitSession+" -b block:1 --split=right "), calls[0])
 					assert.Contains(t, calls[0], " --cwd "+root+" ")
 					assert.Contains(t, calls[0], " --shell=none --wait -- sh -c ")
 					if tc.wantZoom {
-						assert.Equal(t, []string{"block zoom -s session:1 -b block:2 --on"}, calls[1:])
+						assert.Equal(t, []string{"block zoom -s " + zoomSession + " -b block:2 --on"}, calls[1:])
 					} else {
 						assert.Len(t, calls, 1)
 					}
@@ -3583,9 +3598,7 @@ func launcherBackends() []launcherBackend {
 		{name: "iterm2", command: "osascript", env: map[string]string{"ITERM_SESSION_ID": "w0t0p0:ABC"}},
 		{name: "emacs", command: "emacsclient", env: map[string]string{"INSIDE_EMACS": "vterm"}},
 		{name: "agterm", command: "agtermctl", env: map[string]string{"AGTERM_SESSION_ID": "sess-1"}},
-		{name: "rex", command: "rex", env: map[string]string{
-			"TERM_PROGRAM": "rex", "REX_SESSION": "session:1", "REX_BLOCK": "block:1",
-		}},
+		{name: "rex", command: "rex", env: map[string]string{"TERM_PROGRAM": "rex", "REX_BLOCK": "block:1"}},
 	}
 }
 
