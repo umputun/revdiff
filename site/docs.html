@@ -716,7 +716,7 @@ map alt+t&gt;n theme_select</code></div>
         <table>
             <thead><tr><th>Terminal</th><th>Overlay method</th><th>Detection</th></tr></thead>
             <tbody>
-                <tr><td><strong>Rex</strong></td><td><code>rex split --wait</code> of the agent's own block, zoomed to fill the window</td><td><code>$TERM_PROGRAM=rex</code> + <code>$REX_SESSION</code> + <code>$REX_BLOCK</code></td></tr>
+                <tr><td><strong>Rex</strong></td><td><code>rex split --wait</code> of the agent's own block, zoomed to fill the window</td><td><code>$TERM_PROGRAM=rex</code> + <code>$REX_BLOCK</code></td></tr>
                 <tr><td><strong>agterm</strong></td><td><code>agtermctl session overlay open … --block</code> (full-pane overlay, blocks until quit)</td><td><code>$AGTERM_SESSION_ID</code></td></tr>
                 <tr><td><strong>tmux</strong></td><td><code>display-popup</code> (blocks until quit)</td><td><code>$TMUX</code></td></tr>
                 <tr><td><strong>zellij</strong></td><td><code>zellij run --floating</code></td><td><code>$ZELLIJ</code> env var</td></tr>

@@ -89,7 +89,9 @@ is_cmux_session() {
 # until revdiff exits. Checked before agterm because a rex server started from an agterm shell
 # passes AGTERM_* to its blocks. Session and block are explicit so rex never acts on the focused
 # block of another session.
-if [ "${TERM_PROGRAM:-}" = "rex" ] && [ -n "${REX_SESSION:-}" ] && [ -n "${REX_BLOCK:-}" ] &&
+# rex 1.0 sets only REX_BLOCK and takes a block id for -s; older servers also set REX_SESSION,
+# which keeps their arguments unchanged.
+if [ "${TERM_PROGRAM:-}" = "rex" ] && [ -n "${REX_BLOCK:-}" ] &&
     command -v rex >/dev/null 2>&1; then
     REX_BIN=$(command -v rex)
     SENTINEL=$(mktemp "$TMPBASE/plan-review-done-XXXXXX")
@@ -97,11 +99,11 @@ if [ "${TERM_PROGRAM:-}" = "rex" ] && [ -n "${REX_SESSION:-}" ] && [ -n "${REX_B
     trap 'rm -f "$OUTPUT_FILE" "$SENTINEL" "$SENTINEL.tmp"' EXIT
 
     # the new block's own REX_BLOCK names it, not the agent's block
-    REX_INNER="$(sq "$REX_BIN") block zoom -s \"\$REX_SESSION\" -b \"\$REX_BLOCK\" --on >/dev/null 2>&1; $REVDIFF_CMD; rc=\$?; printf '%s' \"\$rc\" > $(sq "$SENTINEL").tmp && mv -f $(sq "$SENTINEL").tmp $(sq "$SENTINEL")"
+    REX_INNER="$(sq "$REX_BIN") block zoom -s \"\${REX_SESSION:-\$REX_BLOCK}\" -b \"\$REX_BLOCK\" --on >/dev/null 2>&1; $REVDIFF_CMD; rc=\$?; printf '%s' \"\$rc\" > $(sq "$SENTINEL").tmp && mv -f $(sq "$SENTINEL").tmp $(sq "$SENTINEL")"
 
     # --wait returns the status of this sh, which ends with mv, so only the sentinel carries
     # revdiff's code. stdout gets the creation result and must not reach the annotations
-    "$REX_BIN" split -s "$REX_SESSION" -b "$REX_BLOCK" --split=right --cwd "$CWD" \
+    "$REX_BIN" split -s "${REX_SESSION:-$REX_BLOCK}" -b "$REX_BLOCK" --split=right --cwd "$CWD" \
         --label "$OVERLAY_TITLE" --shell=none --wait -- sh -c "$REX_INNER" >/dev/null || true
     if [ ! -s "$SENTINEL" ]; then
         echo "error: revdiff did not finish in the rex split" >&2
