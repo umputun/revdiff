@@ -242,7 +242,7 @@ func TestShellLaunchersPreserveAnnotationExitCode(t *testing.T) {
 // a rex server started from an agterm shell passes AGTERM_* to every block, so the rex branch
 // runs first, and only TERM_PROGRAM=rex makes stray REX_* ids count. `rex split --wait` returns
 // the inner shell's status, so the sentinel alone decides the exit code. rex 1.0 sets only
-// REX_BLOCK (#495); an older server's REX_SESSION must still reach -s.
+// REX_BLOCK (#495).
 func TestShellLaunchersRexBackend(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {
