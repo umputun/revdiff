@@ -2,6 +2,8 @@ package highlight
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -326,4 +328,48 @@ func highlightWithin(t *testing.T, h *Highlighter, filename string, lines []diff
 		t.Fatal("HighlightLines did not return")
 		return nil
 	}
+}
+
+func TestLoadStyles(t *testing.T) {
+	const keywordXML = `<style name="kanagawa-dragon"><entry type="Keyword" style="#ff0000"/></style>`
+	builtin := styles.Registry["kanagawa-dragon"]
+	t.Cleanup(func() {
+		delete(styles.Registry, "my-dragon")
+		styles.Registry["kanagawa-dragon"] = builtin
+	})
+
+	dir := t.TempDir()
+	write := func(name, body string) {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600))
+	}
+	write("my-dragon.xml", keywordXML)
+	write("monokai.xml", keywordXML)
+	write("swapoff.xml", keywordXML)
+	write("broken.xml", `<style name="broken"><entry type="NoSuchToken" style="#ff0000"/></style>`)
+	write("notes.txt", keywordXML)
+
+	errs := LoadStyles(dir)
+	require.Len(t, errs, 3)
+	assert.Contains(t, errs[0].Error(), "broken.xml")
+	assert.Contains(t, errs[1].Error(), `"monokai" is already taken`)
+	assert.Contains(t, errs[2].Error(), `"swapoff" is already taken`)
+
+	assert.True(t, IsValidStyle("my-dragon"))
+	assert.True(t, IsValidStyle("My-Dragon"))
+	assert.False(t, IsValidStyle("broken"))
+	assert.False(t, IsValidStyle("notes"))
+	assert.Equal(t, "my-dragon", styles.Get("my-dragon").Name)
+	assert.Same(t, builtin, styles.Get("kanagawa-dragon"), "the xml name attribute must not replace a built-in")
+	assert.NotEqual(t, "#ff0000", styles.Get("monokai").Get(chroma.Keyword).Colour.String()) //nolint:misspell // chroma API
+
+	h := New("my-dragon", true)
+	assert.Equal(t, "my-dragon", h.StyleName())
+	hl := h.HighlightLines("main.go", []diff.DiffLine{{NewNum: 1, Content: "package main", ChangeType: diff.ChangeAdd}})
+	require.Len(t, hl, 1)
+	assert.Contains(t, hl[0], "\033[38;2;255;0;0mpackage")
+}
+
+func TestLoadStyles_NoDir(t *testing.T) {
+	assert.Empty(t, LoadStyles(""))
+	assert.Empty(t, LoadStyles(filepath.Join(t.TempDir(), "missing")))
 }

@@ -3,6 +3,8 @@ package highlight
 import (
 	"fmt"
 	"log"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -117,6 +119,49 @@ func (h *Highlighter) StyleName() string {
 // IsValidStyle reports whether styleName is a known Chroma style.
 func IsValidStyle(styleName string) bool {
 	return styles.Get(styleName) != styles.Fallback || styleName == chromaFallbackStyle
+}
+
+// LoadStyles registers every *.xml Chroma style in dir under its file name without the extension,
+// so chroma-style can name it like a built-in. A missing or empty dir registers nothing. It returns one
+// error per skipped file: unreadable or malformed XML, or a name that a built-in style or an earlier
+// file in sorted order already holds. Must run before anything validates a style name.
+func LoadStyles(dir string) []error {
+	if dir == "" {
+		return nil
+	}
+	paths, err := filepath.Glob(filepath.Join(dir, "*.xml"))
+	if err != nil {
+		return []error{fmt.Errorf("list styles in %s: %w", dir, err)}
+	}
+	var errs []error
+	for _, path := range paths { // glob returns paths sorted, so the first file with a name wins
+		if err := registerStyleFile(path); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errs
+}
+
+// registerStyleFile parses one Chroma XML style file and registers it under the file's base name.
+// chroma keys its registry by the XML's own name attribute and silently overwrites, so the name is
+// replaced before registering, and a taken name is refused rather than replacing a built-in.
+func registerStyleFile(path string) error {
+	name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	if _, taken := styles.Registry[strings.ToLower(name)]; taken {
+		return fmt.Errorf("skip style %s: name %q is already taken", path, name)
+	}
+	f, err := os.Open(path) //nolint:gosec // path comes from the user's own styles dir
+	if err != nil {
+		return fmt.Errorf("open style %s: %w", path, err)
+	}
+	defer f.Close()
+	style, err := chroma.NewXMLStyle(f)
+	if err != nil {
+		return fmt.Errorf("parse style %s: %w", path, err)
+	}
+	style.Name = name
+	styles.Register(style)
+	return nil
 }
 
 // HighlightLines takes a filename (for lexer detection) and a slice of diff.DiffLine,
