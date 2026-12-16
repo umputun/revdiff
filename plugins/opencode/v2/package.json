@@ -11,8 +11,8 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@opencode/plugin": "2.4.5",
-    "@opencode/client": "2.4.5",
+    "@opencode/plugin": "2.5.1",
+    "@opencode/client": "2.5.1",
     "@types/node": "^26.6.12",
     "solid-js": "2.0.5",
     "typescript": "^7.0.2"
