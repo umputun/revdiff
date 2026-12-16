@@ -74,7 +74,7 @@ Gallery themes must include all required color keys. Optional keys are `color-cu
 
 ### Chroma Style
 
-`chroma-style` sets the syntax highlighting palette. Run `revdiff --dump-config` to see available styles, or browse [chroma styles](https://xyproto.github.io/splash/docs/). Pick one that complements your theme's background colors. A local theme can also name a custom style from `~/.config/revdiff/styles/` (see the main README).
+`chroma-style` sets the syntax highlighting palette. See the built-in list in the main [README](../README.md) ("Available chroma styles"), or browse [chroma styles](https://xyproto.github.io/splash/docs/). Pick one that complements your theme's background colors. A local theme can also name a custom style from `~/.config/revdiff/styles/` (see the main README).
 
 ## Creating a Theme
 

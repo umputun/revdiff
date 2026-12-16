@@ -474,6 +474,7 @@ belong to the consumer.
 ```
 main()  [main.go]
   → parseArgs()          [config.go] → config file + CLI flags + env vars
+  → highlight.LoadStyles [highlight.go] → user chroma styles, before any style validation
   → handleThemes()       [themes.go] → theme resolution, apply
   → run()                [main.go]
       → prepareStdinMode [stdin.go]  (if --stdin)

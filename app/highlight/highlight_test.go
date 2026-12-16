@@ -343,21 +343,25 @@ func TestLoadStyles(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600))
 	}
 	write("my-dragon.xml", keywordXML)
-	write("monokai.xml", keywordXML)
+	write("Monokai.xml", keywordXML)
 	write("swapoff.xml", keywordXML)
 	write("broken.xml", `<style name="broken"><entry type="NoSuchToken" style="#ff0000"/></style>`)
 	write("notes.txt", keywordXML)
+	write(".xml", keywordXML)
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "subdir.xml"), 0o700))
 
 	errs := LoadStyles(dir)
 	require.Len(t, errs, 3)
-	assert.Contains(t, errs[0].Error(), "broken.xml")
-	assert.Contains(t, errs[1].Error(), `"monokai" is already taken`)
+	assert.Contains(t, errs[0].Error(), `"Monokai" is already taken`)
+	assert.Contains(t, errs[1].Error(), "broken.xml")
 	assert.Contains(t, errs[2].Error(), `"swapoff" is already taken`)
 
 	assert.True(t, IsValidStyle("my-dragon"))
 	assert.True(t, IsValidStyle("My-Dragon"))
 	assert.False(t, IsValidStyle("broken"))
 	assert.False(t, IsValidStyle("notes"))
+	assert.False(t, IsValidStyle("subdir"))
+	assert.False(t, IsValidStyle(""))
 	assert.Equal(t, "my-dragon", styles.Get("my-dragon").Name)
 	assert.Same(t, builtin, styles.Get("kanagawa-dragon"), "the xml name attribute must not replace a built-in")
 	assert.NotEqual(t, "#ff0000", styles.Get("monokai").Get(chroma.Keyword).Colour.String()) //nolint:misspell // chroma API
@@ -372,4 +376,22 @@ func TestLoadStyles(t *testing.T) {
 func TestLoadStyles_NoDir(t *testing.T) {
 	assert.Empty(t, LoadStyles(""))
 	assert.Empty(t, LoadStyles(filepath.Join(t.TempDir(), "missing")))
+}
+
+func TestLoadStyles_UnreadableDir(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "styles")
+	require.NoError(t, os.WriteFile(file, nil, 0o600))
+	errs := LoadStyles(file)
+	require.Len(t, errs, 1)
+	assert.Contains(t, errs[0].Error(), "list styles in "+file)
+}
+
+func TestLoadStyles_GlobMetacharsInDir(t *testing.T) {
+	t.Cleanup(func() { delete(styles.Registry, "bracket-style") })
+	dir := filepath.Join(t.TempDir(), "home[1]")
+	require.NoError(t, os.Mkdir(dir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "bracket-style.xml"),
+		[]byte(`<style name="x"><entry type="Keyword" style="#ff0000"/></style>`), 0o600))
+	assert.Empty(t, LoadStyles(dir))
+	assert.True(t, IsValidStyle("bracket-style"))
 }

@@ -31,7 +31,6 @@ func defaultThemesDir() string {
 	return filepath.Join(home, ".config", "revdiff", "themes")
 }
 
-// defaultStylesDir returns ~/.config/revdiff/styles.
 func defaultStylesDir() string {
 	home, err := os.UserHomeDir()
 	if err != nil {

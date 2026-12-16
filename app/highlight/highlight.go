@@ -1,7 +1,9 @@
 package highlight
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -121,32 +123,36 @@ func IsValidStyle(styleName string) bool {
 	return styles.Get(styleName) != styles.Fallback || styleName == chromaFallbackStyle
 }
 
-// LoadStyles registers every *.xml Chroma style in dir under its file name without the extension,
-// so chroma-style can name it like a built-in. A missing or empty dir registers nothing. It returns one
-// error per skipped file: unreadable or malformed XML, or a name that a built-in style or an earlier
-// file in sorted order already holds. Must run before anything validates a style name.
+// LoadStyles registers each *.xml Chroma style in dir under its file name without the extension.
+// It returns one error per skipped file: unparsable, or named like a built-in or an earlier file.
+// Must run before anything validates a style name.
 func LoadStyles(dir string) []error {
 	if dir == "" {
 		return nil
 	}
-	paths, err := filepath.Glob(filepath.Join(dir, "*.xml"))
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
 	if err != nil {
 		return []error{fmt.Errorf("list styles in %s: %w", dir, err)}
 	}
 	var errs []error
-	for _, path := range paths { // glob returns paths sorted, so the first file with a name wins
-		if err := registerStyleFile(path); err != nil {
+	for _, e := range entries {
+		name := strings.TrimSuffix(e.Name(), ".xml")
+		if e.IsDir() || name == e.Name() || name == "" {
+			continue
+		}
+		if err := registerStyleFile(filepath.Join(dir, e.Name()), name); err != nil {
 			errs = append(errs, err)
 		}
 	}
 	return errs
 }
 
-// registerStyleFile parses one Chroma XML style file and registers it under the file's base name.
-// chroma keys its registry by the XML's own name attribute and silently overwrites, so the name is
-// replaced before registering, and a taken name is refused rather than replacing a built-in.
-func registerStyleFile(path string) error {
-	name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+// registerStyleFile registers the style in path as name. chroma keys its registry by the XML's own
+// name attribute and overwrites silently, so a copied built-in would replace the original.
+func registerStyleFile(path, name string) error {
 	if _, taken := styles.Registry[strings.ToLower(name)]; taken {
 		return fmt.Errorf("skip style %s: name %q is already taken", path, name)
 	}
