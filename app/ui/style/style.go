@@ -12,7 +12,7 @@ type Colors struct {
 	SelectedBg   string // selected file background
 	Annotation   string // annotation text and markers
 	CursorFg     string // diff cursor indicator foreground
-	CursorBg     string // diff cursor line background
+	CursorBg     string // diff cursor indicator background
 	AddFg        string // added line foreground
 	AddBg        string // added line background
 	RemoveFg     string // removed line foreground
