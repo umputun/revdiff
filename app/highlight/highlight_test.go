@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -394,4 +395,30 @@ func TestLoadStyles_GlobMetacharsInDir(t *testing.T) {
 		[]byte(`<style name="x"><entry type="Keyword" style="#ff0000"/></style>`), 0o600))
 	assert.Empty(t, LoadStyles(dir))
 	assert.True(t, IsValidStyle("bracket-style"))
+}
+
+func TestLoadStyles_SkipsNonRegularAndLockFiles(t *testing.T) {
+	t.Cleanup(func() { delete(styles.Registry, "linked") })
+	dir := t.TempDir()
+	target := filepath.Join(t.TempDir(), "real.xml")
+	require.NoError(t, os.WriteFile(target, []byte(`<style name="x"><entry type="Keyword" style="#ff0000"/></style>`), 0o600))
+	require.NoError(t, os.Symlink(target, filepath.Join(dir, "linked.xml")))
+	require.NoError(t, os.Symlink("user@host.1:1", filepath.Join(dir, ".#linked.xml")))
+	if err := syscall.Mkfifo(filepath.Join(dir, "pipe.xml"), 0o600); err != nil {
+		t.Skipf("mkfifo unsupported: %v", err)
+	}
+
+	done := make(chan []error, 1)
+	go func() { done <- LoadStyles(dir) }()
+	var errs []error
+	select {
+	case errs = <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("LoadStyles blocked on a fifo")
+	}
+	require.Len(t, errs, 1)
+	assert.Contains(t, errs[0].Error(), "pipe.xml")
+	assert.Contains(t, errs[0].Error(), "not a regular file")
+	assert.True(t, IsValidStyle("linked"))
+	assert.False(t, IsValidStyle("pipe"))
 }

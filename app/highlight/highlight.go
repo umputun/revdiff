@@ -140,7 +140,8 @@ func LoadStyles(dir string) []error {
 	var errs []error
 	for _, e := range entries {
 		name := strings.TrimSuffix(e.Name(), ".xml")
-		if e.IsDir() || name == e.Name() || name == "" {
+		// .#name.xml is the dangling lock symlink emacs keeps while the style is being edited
+		if e.IsDir() || name == e.Name() || name == "" || strings.HasPrefix(e.Name(), ".#") {
 			continue
 		}
 		if err := registerStyleFile(filepath.Join(dir, e.Name()), name); err != nil {
@@ -155,6 +156,14 @@ func LoadStyles(dir string) []error {
 func registerStyleFile(path, name string) error {
 	if _, taken := styles.Registry[strings.ToLower(name)]; taken {
 		return fmt.Errorf("skip style %s: name %q is already taken", path, name)
+	}
+	// stat before open: opening a fifo blocks until a writer connects, which would hang startup
+	fi, err := os.Stat(path)
+	if err != nil {
+		return fmt.Errorf("stat style %s: %w", path, err)
+	}
+	if !fi.Mode().IsRegular() {
+		return fmt.Errorf("skip style %s: not a regular file", path)
 	}
 	f, err := os.Open(path) //nolint:gosec // path comes from the user's own styles dir
 	if err != nil {
