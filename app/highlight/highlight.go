@@ -1,8 +1,12 @@
 package highlight
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -117,6 +121,62 @@ func (h *Highlighter) StyleName() string {
 // IsValidStyle reports whether styleName is a known Chroma style.
 func IsValidStyle(styleName string) bool {
 	return styles.Get(styleName) != styles.Fallback || styleName == chromaFallbackStyle
+}
+
+// LoadStyles registers each *.xml Chroma style in dir under its file name without the extension.
+// It returns one error per skipped file: unparsable, or named like a built-in or an earlier file.
+// Must run before anything validates a style name.
+func LoadStyles(dir string) []error {
+	if dir == "" {
+		return nil
+	}
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return []error{fmt.Errorf("list styles in %s: %w", dir, err)}
+	}
+	var errs []error
+	for _, e := range entries {
+		name := strings.TrimSuffix(e.Name(), ".xml")
+		// .#name.xml is the dangling lock symlink emacs keeps while the style is being edited
+		if e.IsDir() || name == e.Name() || name == "" || strings.HasPrefix(e.Name(), ".#") {
+			continue
+		}
+		if err := registerStyleFile(filepath.Join(dir, e.Name()), name); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errs
+}
+
+// registerStyleFile registers the style in path as name. chroma keys its registry by the XML's own
+// name attribute and overwrites silently, so a copied built-in would replace the original.
+func registerStyleFile(path, name string) error {
+	if _, taken := styles.Registry[strings.ToLower(name)]; taken {
+		return fmt.Errorf("skip style %s: name %q is already taken", path, name)
+	}
+	// stat before open: opening a fifo blocks until a writer connects, which would hang startup
+	fi, err := os.Stat(path)
+	if err != nil {
+		return fmt.Errorf("stat style %s: %w", path, err)
+	}
+	if !fi.Mode().IsRegular() {
+		return fmt.Errorf("skip style %s: not a regular file", path)
+	}
+	f, err := os.Open(path) //nolint:gosec // path comes from the user's own styles dir
+	if err != nil {
+		return fmt.Errorf("open style %s: %w", path, err)
+	}
+	defer f.Close()
+	style, err := chroma.NewXMLStyle(f)
+	if err != nil {
+		return fmt.Errorf("parse style %s: %w", path, err)
+	}
+	style.Name = name
+	styles.Register(style)
+	return nil
 }
 
 // HighlightLines takes a filename (for lexer detection) and a slice of diff.DiffLine,

@@ -326,7 +326,9 @@ tab-replaced content, aligning with `prepareLineContent` output.
 
 Chroma-based syntax highlighter. Produces foreground-only ANSI output (no backgrounds) so that diff
 line backgrounds from the style system are preserved. Highlighted lines pre-computed once per file
-load, stored parallel to `diffLines`.
+load, stored parallel to `diffLines`. `LoadStyles` registers user styles from
+`~/.config/revdiff/styles/*.xml` in Chroma's global registry under their file names; `main()` calls it
+before `handleThemes`, because `--install-theme` validates style names there and exits before `run()`.
 
 ### app/keymap/ — keybindings
 
@@ -472,6 +474,7 @@ belong to the consumer.
 ```
 main()  [main.go]
   → parseArgs()          [config.go] → config file + CLI flags + env vars
+  → highlight.LoadStyles [highlight.go] → user chroma styles, before any style validation
   → handleThemes()       [themes.go] → theme resolution, apply
   → run()                [main.go]
       → prepareStdinMode [stdin.go]  (if --stdin)
@@ -622,6 +625,7 @@ User presses '?' / '@' / 'T' / 'P' / 'i'
 
 - **Config file**: `~/.config/revdiff/config` (INI format via go-flags IniParser)
 - **Theme files**: `~/.config/revdiff/themes/` (auto-created on first run)
+- **Chroma style files**: `~/.config/revdiff/styles/*.xml` (optional, named by file)
 - **Keybindings**: `~/.config/revdiff/keybindings` (`map`/`unmap` format)
 - **History**: `~/.config/revdiff/history/` (auto-save dir)
 

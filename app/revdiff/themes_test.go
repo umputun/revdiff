@@ -910,3 +910,9 @@ func TestPatchConfigTheme_testdataRoundTrip(t *testing.T) {
 		})
 	}
 }
+
+func TestDefaultStylesDir(t *testing.T) {
+	home, err := os.UserHomeDir()
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(home, ".config", "revdiff", "styles"), defaultStylesDir())
+}

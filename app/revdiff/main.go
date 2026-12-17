@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -64,6 +65,11 @@ func main() {
 			os.Exit(1)
 		}
 		os.Exit(0)
+	}
+
+	// user styles must be registered before handleThemes, whose --install-theme validates style names
+	for _, err := range highlight.LoadStyles(defaultStylesDir()) {
+		log.Printf("[WARN] %v", err)
 	}
 
 	themesDir := defaultThemesDir()

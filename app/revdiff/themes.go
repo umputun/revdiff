@@ -31,6 +31,14 @@ func defaultThemesDir() string {
 	return filepath.Join(home, ".config", "revdiff", "themes")
 }
 
+func defaultStylesDir() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, ".config", "revdiff", "styles")
+}
+
 // handleThemes processes theme-related flags: auto-init on first run, --init-themes, --init-all-themes,
 // --install-theme, --list-themes, and --theme.
 // returns (true, nil) when the caller should exit successfully, (false, error) on failure, (false, nil) to continue.
