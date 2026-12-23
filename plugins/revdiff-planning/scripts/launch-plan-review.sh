@@ -357,7 +357,9 @@ fi
 
 # cmux: split pane via cmux CLI (must precede ghostty because cmux may expose Ghostty env vars)
 if is_cmux_session; then
-    if ! command -v cmux >/dev/null 2>&1; then
+    # a cmux 2.0 pane names its session's own CLI, and the cmux on PATH can be another install
+    CMUX_CLI="${CMUX_TUI_CLI:-cmux}"
+    if ! command -v "$CMUX_CLI" >/dev/null 2>&1; then
         echo "error: cmux session detected but cmux CLI not found" >&2
         exit 1
     fi
@@ -374,20 +376,20 @@ LAUNCHER
 
     # cmux 0.64+ leaves a new split unfocused unless asked; --focus goes after the direction
     # because older cmux takes the first argument as the direction and ignores the rest
-    CMUX_NEW=$(cmux new-split down --focus true 2>&1) || true
+    CMUX_NEW=$("$CMUX_CLI" new-split down --focus true 2>&1) || true
     CMUX_SURF=$(echo "$CMUX_NEW" | grep -o 'surface:[0-9]*' | head -1 || true)
 
-    # bail explicitly when we can't identify the new surface — otherwise
-    # `cmux send` without --surface would target the caller's pane and
-    # replace the user's interactive shell via `exec ...`
-    if [ -z "$CMUX_SURF" ]; then
-        echo "error: cmux new-split did not return a surface id: $CMUX_NEW" >&2
+    if [ -n "$CMUX_SURF" ]; then
+        # send exec command immediately — the pty input buffer holds the text
+        # until the new pane's shell finishes initializing and reads it
+        "$CMUX_CLI" send --surface "$CMUX_SURF" "exec $(sq "$LAUNCH_SCRIPT")\n" >/dev/null 2>&1
+    # without a surface id nothing is sent: `cmux send` without --surface would target the
+    # caller's pane and replace the user's interactive shell via `exec ...`. cmux 2.0 rejects
+    # new-split before it opens anything, and its own split command starts the script itself
+    elif ! CMUX_SPLIT=$("$CMUX_CLI" pane current split --down --focus -- sh "$LAUNCH_SCRIPT" 2>&1); then
+        echo "error: cmux could not open a split: $CMUX_NEW; $CMUX_SPLIT" >&2
         exit 1
     fi
-
-    # send exec command immediately — the pty input buffer holds the text
-    # until the new pane's shell finishes initializing and reads it
-    cmux send --surface "$CMUX_SURF" "exec $(sq "$LAUNCH_SCRIPT")\n" >/dev/null 2>&1
 
     while [ ! -f "$SENTINEL" ]; do
         sleep 0.3

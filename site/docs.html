@@ -726,7 +726,7 @@ map alt+t&gt;n theme_select</code></div>
                 <tr><td><strong>kitty</strong></td><td><code>kitty @ launch --type=overlay</code></td><td><code>$KITTY_LISTEN_ON</code></td></tr>
                 <tr><td><strong>wezterm</strong></td><td><code>wezterm cli split-pane</code></td><td><code>$WEZTERM_PANE</code></td></tr>
                 <tr><td><strong>kaku</strong></td><td><code>kaku cli split-pane</code> (same API as wezterm)</td><td><code>$WEZTERM_PANE</code></td></tr>
-                <tr><td><strong>cmux</strong></td><td><code>cmux new-split</code> + <code>cmux send</code></td><td><code>$CMUX_SURFACE_ID</code>, <code>__CFBundleIdentifier=com.cmuxterm.app</code>, or <code>GHOSTTY_RESOURCES_DIR</code> / <code>GHOSTTY_BIN_DIR</code> containing <code>cmux.app</code></td></tr>
+                <tr><td><strong>cmux</strong></td><td><code>cmux new-split</code> + <code>cmux send</code>, or <code>cmux pane current split</code> on cmux 2.0</td><td><code>$CMUX_SURFACE_ID</code>, <code>__CFBundleIdentifier=com.cmuxterm.app</code>, or <code>GHOSTTY_RESOURCES_DIR</code> / <code>GHOSTTY_BIN_DIR</code> containing <code>cmux.app</code></td></tr>
                 <tr><td><strong>Herdr.app</strong></td><td><code>hc run</code> + <code>herdr-app do terminal.peek</code> (overlay over the window)</td><td><code>$HC_TERMINAL_ID</code> env var</td></tr>
                 <tr><td><strong>ghostty</strong></td><td>AppleScript split + zoom (macOS only); targets the agent's own terminal on Ghostty 1.4.0+, the front tab on older versions</td><td><code>$TERM_PROGRAM</code> + AppleScript probe</td></tr>
                 <tr><td><strong>iTerm2</strong></td><td>AppleScript split pane (macOS only)</td><td><code>$ITERM_SESSION_ID</code></td></tr>
