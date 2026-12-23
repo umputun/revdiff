@@ -22,6 +22,9 @@ if [ -n "${FAKE_STDIN_FILE:-}" ]; then
     # the launcher's spool is gone by the time the test looks, so its mode is captured here
     ls -l "${TMPDIR:-/tmp}"/revdiff-err-*.stdin > "$FAKE_STDIN_FILE.mode" 2>/dev/null || true
 fi
+if [ "${FAKE_REVDIFF_HUP_PARENT:-}" = 1 ]; then
+    kill -HUP "$PPID"
+fi
 if [ -n "${FAKE_STDERR:-}" ]; then
     printf "%s" "$FAKE_STDERR" >&2
 fi
