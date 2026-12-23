@@ -143,6 +143,19 @@ case "$cmd_name" in
         if [ -n "${FAKE_CMUX_ARGS_FILE:-}" ]; then
             printf '%s\n' "$*" >> "$FAKE_CMUX_ARGS_FILE"
         fi
+        if [ "${FAKE_CMUX_2:-}" = 1 ]; then
+            if [ "${1:-} ${2:-} ${3:-}" != "pane current split" ]; then
+                echo "cmux: unknown resource scope \"${1:-}\"." >&2
+                exit 2
+            fi
+            if [ "${FAKE_CMUX_SPLIT_FAIL:-}" = 1 ]; then
+                echo "no cmux session is running" >&2
+                exit 3
+            fi
+            echo "pane_id  pane_1"
+            cd /
+            run_after_double_dash "$@"
+        fi
         case "${1:-}" in
             new-split)
                 echo "OK surface:1"

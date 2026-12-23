@@ -537,6 +537,7 @@ func TestShellLaunchersApplyDir(t *testing.T) {
 		{name: "relative", args: func(string) []string { return []string{"HEAD~1", "--dir=repo"} }},
 		{name: "relative ignores CDPATH", args: func(string) []string { return []string{"HEAD~1", "--dir=repo"} }, decoy: true},
 		{name: "cmux split", backend: "cmux", args: func(p string) []string { return []string{"--dir=" + filepath.Join(p, "repo"), "HEAD~1"} }},
+		{name: "cmux 2 split", backend: "cmux 2", args: func(p string) []string { return []string{"--dir=" + filepath.Join(p, "repo"), "HEAD~1"} }},
 		{name: "relative launcher under tmux", backend: "tmux", relScript: true,
 			args: func(p string) []string { return []string{"--dir=" + filepath.Join(p, "repo"), "HEAD~1"} }},
 		{name: "relative revdiff on PATH", relBin: true,
@@ -1373,8 +1374,79 @@ func TestCmuxSplitTakesFocus(t *testing.T) {
 			res := runTestCmd(t, cmdReq{dir: root, name: "bash", args: args, env: env})
 			require.Equal(t, 0, res.code, res.stderr)
 
-			assert.Equal(t, []string{"new-split down --focus true"},
-				callsWithPrefix(recordedCalls(t, env["FAKE_CMUX_ARGS_FILE"]), "new-split"))
+			calls := recordedCalls(t, env["FAKE_CMUX_ARGS_FILE"])
+			require.Len(t, calls, 2)
+			assert.Equal(t, "new-split down --focus true", calls[0])
+			assert.True(t, strings.HasPrefix(calls[1], "send --surface surface:1 exec "), calls[1])
+		})
+	}
+}
+
+// regression: cmux 2.0 removed new-split and send (#512)
+func TestCmux2Split(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("shell launchers are not used on windows")
+	}
+
+	root := testRepoRoot(t)
+	planFile := filepath.Join(t.TempDir(), "plan.md")
+	writeTestFile(t, planFile, "# Plan\n")
+	launchers := []struct {
+		name string
+		path string
+		args []string
+	}{
+		{name: "claude", path: ".claude-plugin/skills/revdiff/scripts/launch-revdiff.sh"},
+		{name: "codex", path: "plugins/codex/skills/revdiff/scripts/launch-revdiff.sh"},
+		{name: "plan review", path: "plugins/revdiff-planning/scripts/launch-plan-review.sh", args: []string{planFile}},
+	}
+	backend := launcherBackend{name: "cmux 2", command: "cmux", env: map[string]string{"CMUX_SURFACE_ID": "1", "FAKE_CMUX_2": "1"}}
+
+	for _, launcher := range launchers {
+		run := func(t *testing.T, setup func(env map[string]string)) (cmdResult, []string) {
+			t.Helper()
+			env := fakeLauncherEnv(t, launcherRun{backend: backend, code: exitCodeAnnotations, output: "## file.go:1 (+)\ncomment\n"})
+			env["FAKE_CMUX_ARGS_FILE"] = filepath.Join(env["TMPDIR"], "cmux-args")
+			setup(env)
+			args := append([]string{filepath.Join(root, launcher.path)}, launcher.args...)
+			res := runTestCmd(t, cmdReq{dir: root, name: "bash", args: args, env: env})
+			return res, recordedCalls(t, env["FAKE_CMUX_ARGS_FILE"])
+		}
+
+		t.Run(launcher.name+"/split runs the review", func(t *testing.T) {
+			t.Parallel()
+			res, calls := run(t, func(map[string]string) {})
+			require.Equal(t, exitCodeAnnotations, res.code, res.stderr)
+			assert.Equal(t, "## file.go:1 (+)\ncomment\n", res.stdout)
+			require.Len(t, calls, 2)
+			assert.Equal(t, "new-split down --focus true", calls[0])
+			assert.True(t, strings.HasPrefix(calls[1], "pane current split --down --focus -- sh /"), calls[1])
+		})
+
+		t.Run(launcher.name+"/session cli wins over PATH", func(t *testing.T) {
+			t.Parallel()
+			var decoyCalls string
+			res, calls := run(t, func(env map[string]string) {
+				sessionCLI := filepath.Join(env["TMPDIR"], "session's cli", "cmux")
+				writeExecutable(t, sessionCLI, testFixtureScript(t, "fake-overlay-backend.sh"))
+				env["CMUX_TUI_CLI"] = sessionCLI
+				decoyCalls = filepath.Join(env["TMPDIR"], "decoy-calls")
+				writeExecutable(t, filepath.Join(env["TMPDIR"], "bin", "cmux"), "#!/bin/sh\necho \"$*\" >> '"+decoyCalls+"'\nexit 1\n")
+			})
+			require.Equal(t, exitCodeAnnotations, res.code, res.stderr)
+			assert.Len(t, calls, 2)
+			assert.NoFileExists(t, decoyCalls)
+		})
+
+		t.Run(launcher.name+"/refused split reports both replies", func(t *testing.T) {
+			t.Parallel()
+			res, calls := run(t, func(env map[string]string) { env["FAKE_CMUX_SPLIT_FAIL"] = "1" })
+			assert.Equal(t, 1, res.code)
+			assert.Empty(t, res.stdout)
+			assert.Contains(t, res.stderr, `unknown resource scope "new-split"`)
+			assert.Contains(t, res.stderr, "no cmux session is running")
+			assert.Len(t, calls, 2)
 		})
 	}
 }
@@ -3582,6 +3654,7 @@ func launcherBackends() []launcherBackend {
 		{name: "kitty", command: "kitty", env: map[string]string{"KITTY_LISTEN_ON": "unix:/tmp/kitty"}},
 		{name: "wezterm", command: "wezterm", env: map[string]string{"WEZTERM_PANE": "1"}},
 		{name: "cmux", command: "cmux", env: map[string]string{"CMUX_SURFACE_ID": "1"}},
+		{name: "cmux 2", command: "cmux", env: map[string]string{"CMUX_SURFACE_ID": "1", "FAKE_CMUX_2": "1"}},
 		{name: "cmux ghostty env", command: "cmux", env: map[string]string{
 			"TERM_PROGRAM":          "ghostty",
 			"__CFBundleIdentifier":  "com.cmuxterm.app",
@@ -3673,6 +3746,7 @@ func cleanOverlayEnv() map[string]string {
 		"KITTY_WINDOW_ID":             "",
 		"WEZTERM_PANE":                "",
 		"CMUX_SURFACE_ID":             "",
+		"CMUX_TUI_CLI":                "",
 		"TERM_PROGRAM":                "",
 		"GHOSTTY_SURFACE_ID":          "",
 		"GHOSTTY_RESOURCES_DIR":       "",
