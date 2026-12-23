@@ -147,14 +147,17 @@ write_fifo_rc_cmd() {
 # wins -- same inode, so a launcher still waiting replays every byte -- or loses to
 # the rm, in which case the reader is already gone and stderr belongs in /dev/null.
 # The alias is the child's to remove, which it does before publishing rc, so an
-# abandoned review cleans up after itself.
+# abandoned review cleans up after itself. The --stdin spool is opened by name, so the
+# launcher keeps it for a review it preserves and the child removes it the same way. HUP
+# and TERM exit through the EXIT trap because dash skips it on an untrapped signal, and
+# closing the pane sends them.
 write_herdr_rc_cmd() {
     local sentinel="$1"
     # single-quoted format keeps $?/$rc/$sink literal for the generated inner script
     # shellcheck disable=SC2016
-    printf 'trap %s EXIT; sink=/dev/null; if ln %s %s 2>/dev/null; then sink=%s; fi; %s 2>"$sink"; rc=$?; rm -f %s; printf "%%s" "$rc" > %s.tmp && mv -f %s.tmp %s' \
-        "$(sq "rm -f $(sq "$ERR_WRITER")")" "$(sq "$ERR_FILE")" "$(sq "$ERR_WRITER")" "$(sq "$ERR_WRITER")" \
-        "$REVDIFF_BARE_CMD" "$(sq "$ERR_WRITER")" "$(sq "$sentinel")" "$(sq "$sentinel")" "$(sq "$sentinel")"
+    printf 'trap %s EXIT; trap "exit 129" HUP; trap "exit 143" TERM; sink=/dev/null; if ln %s %s 2>/dev/null; then sink=%s; fi; %s 2>"$sink"; rc=$?; rm -f %s %s; printf "%%s" "$rc" > %s.tmp && mv -f %s.tmp %s' \
+        "$(sq "rm -f $(sq "$ERR_WRITER") $(sq "$STDIN_FILE")")" "$(sq "$ERR_FILE")" "$(sq "$ERR_WRITER")" "$(sq "$ERR_WRITER")" \
+        "$REVDIFF_BARE_CMD" "$(sq "$ERR_WRITER")" "$(sq "$STDIN_FILE")" "$(sq "$sentinel")" "$(sq "$sentinel")" "$(sq "$sentinel")"
 }
 
 read_rc() {
@@ -488,8 +491,9 @@ if [ "${HERDR_ENV:-}" = "1" ] && command -v herdr >/dev/null 2>&1; then
     # EXIT-trap cleanup. A review that has STARTED but not FINISHED belongs to the user:
     # SKILL.md promises the driving agent that a launcher killed on timeout leaves revdiff
     # open with nothing lost, so we must not close it and must not delete the script it is
-    # running. Anything else is ours -- a pane that never started one (close it, it holds
-    # only a shell) or one that already finished (close it, it is done).
+    # running or the --stdin spool it reads. Anything else is ours -- a pane that never
+    # started one (close it, it holds only a shell) or one that already finished (close it,
+    # it is done).
     # shellcheck disable=SC2317,SC2329  # invoked from the EXIT trap below, which shellcheck cannot
     # see. both codes: shellcheck <0.11 reports this as SC2317, 0.11+ as SC2329
     herdr_cleanup_unlaunched() {
@@ -501,7 +505,7 @@ if [ "${HERDR_ENV:-}" = "1" ] && command -v herdr >/dev/null 2>&1; then
             return 0
         fi
         herdr_close_pane
-        rm -f "$LAUNCH_SCRIPT" "$HERDR_STARTED"
+        rm -f "$LAUNCH_SCRIPT" "$HERDR_STARTED" "$STDIN_FILE"
         return 0
     }
 
@@ -510,7 +514,7 @@ if [ "${HERDR_ENV:-}" = "1" ] && command -v herdr >/dev/null 2>&1; then
     HERDR_STARTED="$SENTINEL.started"
 
     LAUNCH_SCRIPT=$(mktemp "$TMPBASE/revdiff-launch-XXXXXX")
-    trap 'herdr_cleanup_unlaunched || true; rm -f "$OUTPUT_FILE" "$ERR_FILE" "$STDIN_FILE" "$SENTINEL" "$SENTINEL.tmp" "$HERDR_STARTED"' EXIT
+    trap 'herdr_cleanup_unlaunched || true; rm -f "$OUTPUT_FILE" "$ERR_FILE" "$SENTINEL" "$SENTINEL.tmp" "$HERDR_STARTED"' EXIT
     # same shape as the agterm branch above: INT/TERM exit through the EXIT trap so a
     # signal never skips cleanup or leaves an unnormalised status
     trap 'exit 130' INT
@@ -849,12 +853,12 @@ if [ -n "${HC_TERMINAL_ID:-}" ]; then
             hc kill "$HC_NAME" >/dev/null 2>&1 || true
             hc rm "$HC_NAME" >/dev/null 2>&1 || true
         fi
-        rm -f "$LAUNCH_SCRIPT"
+        rm -f "$LAUNCH_SCRIPT" "$STDIN_FILE"
     }
     HC_NAME="revdiff-$$-$RANDOM"
     HC_CLAIMED=""
     HC_SHOWN=""
-    trap 'herdr_app_cleanup_unshown || true; rm -f "$OUTPUT_FILE" "$ERR_FILE" "$STDIN_FILE" "$SENTINEL" "$SENTINEL.tmp"' EXIT
+    trap 'herdr_app_cleanup_unshown || true; rm -f "$OUTPUT_FILE" "$ERR_FILE" "$SENTINEL" "$SENTINEL.tmp"' EXIT
     # INT/TERM exit through the EXIT trap, as in the herdr and agterm branches
     trap 'exit 130' INT
     trap 'exit 143' TERM

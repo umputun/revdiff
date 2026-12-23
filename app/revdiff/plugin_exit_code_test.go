@@ -696,6 +696,70 @@ func TestHerdrAbandonedReviewLeavesNoStderrCapture(t *testing.T) {
 	}
 }
 
+// regression: the EXIT trap removed a preserved pane's spooled --stdin diff before sh opened it
+func TestHerdrPreservedReviewKeepsSpooledStdin(t *testing.T) {
+	t.Parallel()
+	root := testRepoRoot(t)
+	launchers := []struct {
+		name string
+		path string
+	}{
+		{name: "claude", path: ".claude-plugin/skills/revdiff/scripts/launch-revdiff.sh"},
+		{name: "codex", path: "plugins/codex/skills/revdiff/scripts/launch-revdiff.sh"},
+	}
+	exits := []struct {
+		name     string
+		extraEnv map[string]string
+		wantCode int
+		doneGlob string
+	}{
+		{name: "signaled", extraEnv: map[string]string{"FAKE_HERDR_ASYNC": "1", "FAKE_SLEEP_KILL": "parent"},
+			wantCode: 143, doneGlob: "revdiff-launch-*"},
+		{name: "lost response", extraEnv: map[string]string{"FAKE_HERDR_RUN_FAIL_AFTER_START": "1"},
+			wantCode: 1, doneGlob: "revdiff-launch-*"},
+		{name: "pane closed", extraEnv: map[string]string{"FAKE_HERDR_RUN_FAIL_AFTER_START": "1", "FAKE_REVDIFF_HUP_PARENT": "1"},
+			wantCode: 1, doneGlob: "revdiff-err-*"},
+	}
+	pipedDiff := "--- a/file.go\n+++ b/file.go\n@@ -1 +1 @@\n-old\n+new\n"
+	for _, launcher := range launchers {
+		for _, exit := range exits {
+			t.Run(launcher.name+"/"+exit.name, func(t *testing.T) {
+				t.Parallel()
+				backend := launcherBackend{name: "herdr", command: "herdr", env: map[string]string{"HERDR_ENV": "1"}}
+				env := fakeLauncherEnv(t, launcherRun{backend: backend, code: exitCodeAnnotations, output: "x\n"})
+				argsFile := filepath.Join(env["TMPDIR"], "herdr-args")
+				env["FAKE_HERDR_ARGS_FILE"] = argsFile
+				env["HERDR_PANE_ID"] = fakeHerdrCallerPaneID
+				env["REVDIFF_HERDR_PANE"] = "1"
+				env["FAKE_HERDR_PANE"] = "1"
+				seenStdin := filepath.Join(t.TempDir(), "stdin-seen")
+				env["FAKE_STDIN_FILE"] = seenStdin
+				barrier := filepath.Join(env["TMPDIR"], "release")
+				env["FAKE_TOUCH_BARRIER"] = barrier
+				maps.Copy(env, exit.extraEnv)
+				if dash, err := exec.LookPath("dash"); err == nil {
+					require.NoError(t, os.Symlink(dash, filepath.Join(env["TMPDIR"], "bin", "sh")))
+				}
+
+				args := []string{filepath.Join(root, launcher.path), "--stdin"}
+				res := runTestCmd(t, cmdReq{dir: root, name: "bash", args: args, env: env, stdin: pipedDiff})
+				require.Equal(t, exit.wantCode, res.code, "stderr: %s", res.stderr)
+				assert.Zero(t, countHerdrCalls(recordedCalls(t, argsFile), "pane close "+fakeHerdrPaneID))
+
+				writeTestFile(t, barrier, "")
+				require.Eventually(t, func() bool {
+					left, err := filepath.Glob(filepath.Join(env["TMPDIR"], exit.doneGlob))
+					require.NoError(t, err)
+					return len(left) == 0
+				}, 10*time.Second, 50*time.Millisecond, "the dispatched review never finished")
+
+				assertFileContent(t, seenStdin, pipedDiff)
+				assert.Empty(t, leftoverStderrCaptures(t, env["TMPDIR"]), "the preserved review must remove its own spool")
+			})
+		}
+	}
+}
+
 // herdrAppEnv is the fake environment of a Herdr.app terminal, with both CLIs recorded.
 func herdrAppEnv(t *testing.T, code int, output string) map[string]string {
 	t.Helper()
@@ -876,8 +940,8 @@ func TestHerdrAppKillsUnshownReview(t *testing.T) {
 		args       []string
 		termPrefix string
 	}{
-		{name: "claude", path: ".claude-plugin/skills/revdiff/scripts/launch-revdiff.sh", termPrefix: "revdiff-"},
-		{name: "codex", path: "plugins/codex/skills/revdiff/scripts/launch-revdiff.sh", termPrefix: "revdiff-"},
+		{name: "claude", path: ".claude-plugin/skills/revdiff/scripts/launch-revdiff.sh", args: []string{"--stdin"}, termPrefix: "revdiff-"},
+		{name: "codex", path: "plugins/codex/skills/revdiff/scripts/launch-revdiff.sh", args: []string{"--stdin"}, termPrefix: "revdiff-"},
 		{name: "plan review", path: "plugins/revdiff-planning/scripts/launch-plan-review.sh", args: []string{planFile}, termPrefix: "revdiff-plan-"},
 	}
 	tests := []struct {
@@ -933,7 +997,7 @@ func TestHerdrAppKillsUnshownReview(t *testing.T) {
 
 				args := append([]string{filepath.Join(root, launcher.path)}, launcher.args...)
 				start := time.Now()
-				res := runTestCmd(t, cmdReq{dir: root, name: "bash", args: args, env: env})
+				res := runTestCmd(t, cmdReq{dir: root, name: "bash", args: args, env: env, stdin: "diff\n"})
 				elapsed := time.Since(start)
 				assert.Equal(t, 1, res.code)
 				assert.Contains(t, res.stderr, tc.wantStderr)
@@ -953,6 +1017,7 @@ func TestHerdrAppKillsUnshownReview(t *testing.T) {
 				left, err := filepath.Glob(filepath.Join(env["TMPDIR"], "*-launch-*"))
 				require.NoError(t, err)
 				assert.Empty(t, left, "the launch script of a stopped review must go")
+				assert.Empty(t, leftoverStderrCaptures(t, env["TMPDIR"]), "the spooled diff of a stopped review must go")
 			})
 		}
 	}
@@ -993,19 +1058,21 @@ func TestHerdrAppFastExitBeforePeek(t *testing.T) {
 	}
 }
 
-// regression: the plan-review EXIT trap deleted a shown review's launch script before sh opened it
+// regression: the EXIT trap deleted a shown review's launch script or --stdin spool before sh opened it
 func TestHerdrAppSignalAfterShown(t *testing.T) {
 	t.Parallel()
 	root := testRepoRoot(t)
 	planFile := filepath.Join(t.TempDir(), "plan.md")
 	writeTestFile(t, planFile, "# Plan\n")
+	pipedDiff := "--- a/file.go\n+++ b/file.go\n@@ -1 +1 @@\n-old\n+new\n"
 	launchers := []struct {
-		name string
-		path string
-		args []string
+		name  string
+		path  string
+		args  []string
+		stdin string
 	}{
-		{name: "claude", path: ".claude-plugin/skills/revdiff/scripts/launch-revdiff.sh"},
-		{name: "codex", path: "plugins/codex/skills/revdiff/scripts/launch-revdiff.sh"},
+		{name: "claude", path: ".claude-plugin/skills/revdiff/scripts/launch-revdiff.sh", args: []string{"--stdin"}, stdin: pipedDiff},
+		{name: "codex", path: "plugins/codex/skills/revdiff/scripts/launch-revdiff.sh", args: []string{"--stdin"}, stdin: pipedDiff},
 		{name: "plan review", path: "plugins/revdiff-planning/scripts/launch-plan-review.sh", args: []string{planFile}},
 	}
 	for _, launcher := range launchers {
@@ -1018,8 +1085,13 @@ func TestHerdrAppSignalAfterShown(t *testing.T) {
 			argsFile := filepath.Join(env["TMPDIR"], "revdiff-args")
 			env["FAKE_ARGS_FILE"] = argsFile
 
+			seenStdin := filepath.Join(t.TempDir(), "stdin-seen")
+			if launcher.stdin != "" {
+				env["FAKE_STDIN_FILE"] = seenStdin
+			}
+
 			args := append([]string{filepath.Join(root, launcher.path)}, launcher.args...)
-			res := runTestCmd(t, cmdReq{dir: root, name: "bash", args: args, env: env})
+			res := runTestCmd(t, cmdReq{dir: root, name: "bash", args: args, env: env, stdin: launcher.stdin})
 			assert.Equal(t, 143, res.code, "stderr: %s", res.stderr)
 			assert.Equal(t, []string{"do terminal.peek --terminal t42"}, recordedCalls(t, env["FAKE_HERDR_APP_ARGS_FILE"]))
 			assert.Empty(t, callsWithPrefix(recordedCalls(t, env["FAKE_HC_ARGS_FILE"]), "kill"),
@@ -1034,6 +1106,9 @@ func TestHerdrAppSignalAfterShown(t *testing.T) {
 				require.NoError(t, err)
 				return len(left) == 0
 			}, 15*time.Second, 50*time.Millisecond, "the review never finished")
+			if launcher.stdin != "" {
+				assertFileContent(t, seenStdin, launcher.stdin)
+			}
 			assert.Empty(t, leftoverStderrCaptures(t, env["TMPDIR"]))
 		})
 	}
@@ -2075,10 +2150,11 @@ func TestHerdrPaneOverlayOptIn(t *testing.T) {
 
 				started := time.Now()
 				res := runTestCmd(t, cmdReq{
-					dir:  root,
-					name: "bash",
-					args: []string{filepath.Join(root, launcher.path)},
-					env:  env,
+					dir:   root,
+					name:  "bash",
+					args:  []string{filepath.Join(root, launcher.path), "--stdin"},
+					env:   env,
+					stdin: "diff\n",
 					// the group-kill case signals its own process group; without this the
 					// signal reaches the test binary instead of the launcher
 					setpgid: strings.HasPrefix(tc.env["FAKE_SLEEP_KILL"], "group"),
@@ -3617,11 +3693,12 @@ func fakeLauncherEnv(t *testing.T, r launcherRun) map[string]string {
 	// the target -- "parent" is a launcher-directed signal, "group" emulates Ctrl-C, which
 	// kills this sleep too, and "group-always" keeps doing it so every retry dies.
 	//
-	// The once-marker makes the fake hit only the FIRST PATH `sleep` of the run. Two kinds of
+	// The once-marker makes the fake hit only the FIRST PATH `sleep` of the run. Three kinds of
 	// case rely on that. On the refusal path, the first sleep is the grace. In
 	// TestHerdrAppSignalAfterShown, it is the Herdr.app wait loop: that holds because the
 	// first peek succeeds (the one-peek assertion pins this) and FAKE_HC_RUN_DELAY uses
-	// /bin/sleep. Combining FAKE_SLEEP_KILL with anything that sleeps earlier (a failed peek,
+	// /bin/sleep. In TestHerdrPreservedReviewKeepsSpooledStdin, it is the herdr pane wait loop:
+	// that holds because `pane run` succeeds and the touch barrier uses /bin/sleep. Combining FAKE_SLEEP_KILL with anything that sleeps earlier (a failed peek,
 	// a backend with its own wait loop, or FAKE_REVDIFF_DELAY) spends the marker on the wrong
 	// sleep, and the case then passes while it tests nothing.
 	//
