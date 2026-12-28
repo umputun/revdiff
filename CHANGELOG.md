@@ -1,5 +1,50 @@
 # Changelog
 
+## v1.16.0 - 2026-12-27
+
+### New Features
+
+- add a Rex backend to the plugin launchers, Rex 1.0 included #455 #496 @belaytzev @umputun
+- open plugin reviews as an overlay in Herdr.app instead of a split in Ghostty.app #439 @besolov
+- add `--dir`/`-C` to the Claude and Codex plugin launchers to review another directory #413 @DanieleSassoli
+- `--wrap-hang` to keep wrapped rows of markdown lists and quotes under their text, off by default #492 @3mrfouad
+- load custom chroma styles from `~/.config/revdiff/styles` #505 @umputun
+
+### Improvements
+
+- cut the time per keystroke on large diffs, by about half from 10k lines up #449 @krus210
+- mark annotations with a vertical rule and indent their wrapped rows under the text #447 @chris-peterson
+- show the review title on the Ghostty split #476 @jparise
+- switch the Homebrew install command to `brew install revdiff` #477 @duc-mt
+- make VCS detection and staged blame tests pass outside a git checkout and on older git #493 @umputun
+- bump github.com/dlclark/regexp2/v2 to 2.15.0 #441 #459 #470 #481 #508 @app/dependabot
+- bump github.com/charmbracelet/x/ansi to 0.12.1 #460 #469 #507 @app/dependabot
+- bump github.com/charmbracelet/bubbletea to 1.3.11 #479 @app/dependabot
+- bump github.com/charmbracelet/bubbles to 1.0.1 #480 @app/dependabot
+- bump github.com/charmbracelet/lipgloss to 1.1.1 #478 @app/dependabot
+- bump github.com/mattn/go-runewidth to 0.0.33 #498 @app/dependabot
+- bump golang.org/x/sys to 0.51.0 #442 #499 @app/dependabot
+- update OpenCode v2 plugin dependencies #443 #452 #461 #471 #472 #482 #500 #501 #509 #510 @app/dependabot
+- drop the unused solid-js dependency from the OpenCode v2 plugin #514 @umputun
+
+### Bug Fixes
+
+- stop a freeze at 100% CPU on files whose syntax lexer stops advancing, such as `.jsonata` #458 @umputun
+- open the review split on cmux 2.0 #513 @umputun
+- give the cmux review split keyboard focus #489 @umputun
+- split the agent's own Ghostty terminal instead of the front tab, needs Ghostty 1.4.0 #450 @jparise
+- fix the pi extension on omp 19.2 and later #487 #490 @Alex616 @umputun
+- load jj `A...B` ranges when the two sides share more than one commit #467 @umputun
+- show a jj rename as one renamed file instead of a delete and an add #464 @umputun
+- show files jj reports as copied, they were missing from the file tree #465 @umputun
+- reload the diff after `e` in single-ref reviews, and refuse `e` on files with line annotations there #444 @umputun
+- empty the `-o` file when every annotation flushed with `O` is deleted before quitting #446 @umputun
+- toggle word wrap, collapsed mode, line numbers, blame and word diff while the tree or TOC pane has focus #474 #475 @umputun
+- stop showing the previous file, and annotating it by mistake, after a diff fails to load #475 @umputun
+- stop word diff from marking unchanged words on re-aligned lines #485 @umputun
+- keep the piped `--stdin` diff for a herdr review that outlives the launcher #511 @umputun
+- stop launchers from missing an open tmux review window or a supported terminal option #483 @umputun
+
 ## v1.15.0 - 2026-11-08
 
 This release fixes code execution through blame in Mercurial repositories and adds a `toggle_mouse` action.

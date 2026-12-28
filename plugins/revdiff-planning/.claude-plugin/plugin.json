@@ -1,7 +1,7 @@
 {
   "name": "revdiff-planning",
   "description": "Automatic plan review with revdiff",
-  "version": "0.3.11",
+  "version": "0.3.12",
   "author": {
     "name": "umputun"
   },
