@@ -189,7 +189,7 @@ why a pointer here??
 explain what this lock protects
 ```
 
-The answer comes back as a markdown document reopened in revdiff, with a TOC sidebar, so you can annotate the explanation itself to ask follow-ups. That loop repeats until you quit without annotating. Any code-change annotations from the same batch are held and applied afterwards. The Codex plugin behaves the same way; the Pi package and the OpenCode plugin classify questions too but answer them in chat.
+The answer comes back as a markdown document reopened in revdiff, with a TOC sidebar, so you can annotate the explanation itself to ask follow-ups. That loop repeats until you quit without annotating. Any code-change annotations from the same batch are held and applied afterwards. The Codex and Antigravity CLI plugins behave the same way; the Pi package and the OpenCode plugin classify questions too but answer them in chat.
 
 **Custom launchers:** the Claude diff-review skill and the cross-runtime planning plugin resolve launchers through a two-layer chain (user → bundled). Claude uses `${CLAUDE_PLUGIN_DATA}/scripts/<launcher>`; the Codex planning hook uses `${PLUGIN_DATA}/scripts/launch-plan-review.sh`. There is no project-level executable override by design because these hooks auto-fire in any opened repository. See `.claude-plugin/skills/revdiff/references/install.md` for diff review and [plugins/revdiff-planning/README.md](plugins/revdiff-planning/README.md) for plan review.
 
@@ -318,6 +318,42 @@ The `revdiff` plugin installs both interactive skills. The separate `revdiff-pla
 - Automatic review uses the opt-in `revdiff-planning` plugin; `/revdiff-plan` remains a manual fallback
 - Scripts are portable copies from the Claude Code plugin, not symlinks
 - Codex plugin source lives under `plugins/codex/` in the repository
+
+## Antigravity CLI Plugin
+
+revdiff ships with a Google Antigravity CLI (`agy`) plugin (`plugins/antigravity/`) providing the `/revdiff` skill with the same terminal overlay workflow as the Claude Code and Codex plugins: smart ref detection, overlay launch across Rex, agterm, tmux, Zellij, herdr, kitty, wezterm, Kaku, cmux, Herdr.app, ghostty, iTerm2, or Emacs vterm, reactive background-task wakeup when a review runs longer than 10 seconds, exit code `10` handling, the `??` explanation loop, and the annotate → fix → re-review feedback loop.
+
+**Install:**
+
+```bash
+agy plugin install https://github.com/umputun/revdiff/tree/master/plugins/antigravity
+```
+
+**Sandbox note:** `launch-revdiff.sh` and `read-latest-history.sh` run unsandboxed (`BypassSandbox: true`) using literal paths (with `--stdin-file` for piped diffs and `--dir` for other checkouts) so a single `permissions.allow` rule covers `launch-revdiff.sh`. Approve them with "Always Allow" on first run, or pre-allow the exact installed paths in `~/.gemini/antigravity-cli/settings.json`:
+
+```json
+{
+  "permissions": {
+    "allow": [
+      "command(/home/<you>/.gemini/config/plugins/revdiff/skills/revdiff/scripts/launch-revdiff.sh)",
+      "command(/home/<you>/.gemini/config/plugins/revdiff/skills/revdiff/scripts/read-latest-history.sh)"
+    ]
+  }
+}
+```
+
+Replace `/home/<you>` with your home directory (e.g. `/Users/<you>` on macOS). Business and enterprise accounts use `unsandboxed(...)` with the same paths; personal accounts ignore `unsandboxed` rules. Antigravity App and IDE users without a supported overlay terminal can run `revdiff` standalone in another terminal and ask the agent to load annotations from review history.
+
+**Requirements:**
+
+- `revdiff` binary on `PATH`
+- One of the supported terminals for overlay mode
+
+**Notes:**
+
+- Treats exit code `10` as success-with-annotations and keeps captured output
+- Scripts and reference docs are portable copies from the Claude Code plugin, not symlinks
+- Antigravity CLI plugin source lives under `plugins/antigravity/` in the repository
 
 ### Integration with Other Tools
 
@@ -746,7 +782,7 @@ The history file is also a crash-recovery save when the process is terminated by
 
 Override the history directory with `--history-dir`, `REVDIFF_HISTORY_DIR` env var, or `history-dir` in the config file.
 
-In the Claude Code and Codex plugins, you can also tell the agent to use a past review by saying things like "locate my latest revdiff review" or "use the annotations from the review I just did in another terminal". The plugin reads the newest history file whose `path:` header names the current checkout (another checkout with the same directory name is skipped) via the helper script `read-latest-history.sh` and processes the annotations as if they had come from a fresh launcher call. This is useful for standalone revdiff runs outside the plugin, or when the live launcher output is unavailable (e.g., a broken custom launcher or a crashed agent).
+In the Claude Code, Codex, and Antigravity CLI plugins, you can also tell the agent to use a past review by saying things like "locate my latest revdiff review" or "use the annotations from the review I just did in another terminal". The plugin reads the newest history file whose `path:` header names the current checkout (another checkout with the same directory name is skipped) via the helper script `read-latest-history.sh` and processes the annotations as if they had come from a fresh launcher call. This is useful for standalone revdiff runs outside the plugin, or when the live launcher output is unavailable (e.g., a broken custom launcher or a crashed agent).
 
 ### Key Bindings
 

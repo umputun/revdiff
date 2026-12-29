@@ -1,0 +1,27 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "revdiff",
+  "displayName": "revdiff",
+  "version": "0.8.27",
+  "description": "Review git, hg, and jj diffs, files, and documents with inline annotations in a terminal TUI overlay and return structured feedback to the agent.",
+  "logo": "assets/logo.png",
+  "suggestedPrompts": [
+    "Review my uncommitted changes in revdiff",
+    "Review the current branch against main in revdiff",
+    "Load my latest revdiff annotations"
+  ],
+  "author": {
+    "name": "umputun",
+    "url": "https://github.com/umputun"
+  },
+  "homepage": "https://revdiff.com",
+  "repository": "https://github.com/umputun/revdiff",
+  "license": "MIT",
+  "keywords": [
+    "revdiff",
+    "code-review",
+    "diff",
+    "annotations",
+    "tui"
+  ]
+}
