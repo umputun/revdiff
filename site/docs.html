@@ -835,12 +835,12 @@ codex plugin add revdiff-planning@revdiff</code></div>
 
         <!-- antigravity cli plugin -->
         <h2 id="antigravity-install">Antigravity CLI plugin</h2>
-        <p>revdiff ships with a Google Antigravity CLI (<code>agy</code>) plugin (<code>plugins/antigravity/</code>) providing the <code>/revdiff</code> skill with the same terminal overlay workflow as the Claude Code and Codex plugins.</p>
+        <p>revdiff ships with a Google Antigravity CLI (<code>agy</code>) plugin (<code>plugins/antigravity/</code>) providing the <code>/revdiff:revdiff</code> slash command (also triggered by plain <code>&ldquo;revdiff&rdquo;</code> prompts) with the same terminal overlay workflow as the Claude Code and Codex plugins.</p>
         <div class="code-block"><code>agy plugin install https://github.com/umputun/revdiff/tree/master/plugins/antigravity</code></div>
-        <div class="code-block"><code>/revdiff              <span class="code-comment"># auto-detect ref</span>
-/revdiff HEAD~3 HEAD  <span class="code-comment"># review last 3 commits</span>
-/revdiff --staged     <span class="code-comment"># review staged changes</span>
-/revdiff all files    <span class="code-comment"># browse all tracked files</span></code></div>
+        <div class="code-block"><code>/revdiff:revdiff              <span class="code-comment"># auto-detect ref</span>
+/revdiff:revdiff HEAD~3 HEAD  <span class="code-comment"># review last 3 commits</span>
+/revdiff:revdiff --staged     <span class="code-comment"># review staged changes</span>
+/revdiff:revdiff all files    <span class="code-comment"># browse all tracked files</span></code></div>
         <p>The skill treats exit code <code>10</code> as success-with-annotations, supports the <code>??</code> explanation loop, and uses reactive background-task wakeup when a review runs longer than 10 seconds.</p>
         <p><strong>Sandbox note:</strong> <code>launch-revdiff.sh</code> and <code>read-latest-history.sh</code> run unsandboxed (<code>BypassSandbox: true</code>) via literal paths (with <code>--stdin-file</code> for piped diffs and <code>--dir</code> for other checkouts) so a single <code>permissions.allow</code> rule covers <code>launch-revdiff.sh</code>. Approve them once with &ldquo;Always Allow&rdquo;, or pre-allow the exact installed paths in <code>~/.gemini/antigravity-cli/settings.json</code>:</p>
         <div class="code-block"><code>{

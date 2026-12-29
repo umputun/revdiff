@@ -58,7 +58,7 @@ For non-working-tree diffs — GitHub PR diffs, patch files, `git format-patch -
    ```bash
    f=$(mktemp "${TMPDIR:-/tmp}/revdiff-input-XXXXXX") && gh pr diff 123 > "$f" && echo "$f" || { rm -f "$f"; false; }
    ```
-   Pass `BypassSandbox: true` for network commands like `gh pr diff` (sandbox has no network by default); local commands like `git format-patch -1 --stdout` run sandboxed.
+   Pass `BypassSandbox: true` for network commands like `gh pr diff` (or `curl -fsSL https://github.com/<owner>/<repo>/pull/<N>.diff` for public GitHub PRs when `gh` is unavailable; sandbox has no network by default); local commands like `git format-patch -1 --stdout` run sandboxed.
 2. Run the launcher (`BypassSandbox: true`, `WaitMsBeforeAsync: 10000`):
    ```bash
    <skill-dir>/scripts/launch-revdiff.sh --stdin-file=/path/printed/in/step/1

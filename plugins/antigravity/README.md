@@ -48,16 +48,16 @@ Replace `/home/<you>` with your home directory (e.g. `/Users/<you>` on macOS). B
 
 ## Skills
 
-### `/revdiff`
+### `/revdiff:revdiff`
 
-Interactive diff review with inline annotations.
+Interactive diff review with inline annotations (Antigravity namespaces plugin slash commands as `/<plugin>:<skill>`; natural-language prompts like `"revdiff"` or `"revdiff HEAD~3 HEAD"` trigger the same skill).
 
 ```text
-/revdiff              — auto-detect ref (uncommitted, staged, branch vs master, or last commit)
-/revdiff HEAD~3 HEAD  — review last 3 commits
-/revdiff main feature — two-ref diff
-/revdiff all files    — browse all tracked files
-/revdiff path/to/file — review a single file
+/revdiff:revdiff              — auto-detect ref (uncommitted, staged, branch vs master, or last commit)
+/revdiff:revdiff HEAD~3 HEAD  — review last 3 commits
+/revdiff:revdiff main feature — two-ref diff
+/revdiff:revdiff all files    — browse all tracked files
+/revdiff:revdiff path/to/file — review a single file
 ```
 
 Annotations are captured on exit. Antigravity classifies them as code-change directives or explanation requests, addresses each, and re-launches revdiff for verification.

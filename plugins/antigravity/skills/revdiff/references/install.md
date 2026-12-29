@@ -25,7 +25,7 @@ agy plugin install https://github.com/umputun/revdiff/tree/master/plugins/antigr
 
 Verify the install with `agy plugin list`, or run `/skills reload` inside an active session. Because `agy plugin install` copies the plugin into `~/.gemini/config/plugins/revdiff/`, after editing files in a local checkout re-run `agy plugin install ./plugins/antigravity` before `/skills reload` (or start a new session).
 
-Use: `/revdiff [base] [against]` — opens review session in a terminal overlay (Rex, agterm, tmux, Zellij, herdr, kitty, wezterm, Kaku, cmux, Herdr.app, ghostty, iTerm2, or Emacs vterm). The bundled launcher sets `REVDIFF_EXIT_CODE_ON_ANNOTATIONS`; exit `10` is success-with-annotations, not launcher failure.
+Use: `/revdiff:revdiff [base] [against]` (or ask in plain text, e.g. `"revdiff HEAD~1"`) — opens review session in a terminal overlay (Rex, agterm, tmux, Zellij, herdr, kitty, wezterm, Kaku, cmux, Herdr.app, ghostty, iTerm2, or Emacs vterm). The bundled launcher sets `REVDIFF_EXIT_CODE_ON_ANNOTATIONS`; exit `10` is success-with-annotations, not launcher failure.
 
 cmux is detected before ghostty when `$CMUX_SURFACE_ID` is set, `__CFBundleIdentifier=com.cmuxterm.app`, or `GHOSTTY_RESOURCES_DIR` / `GHOSTTY_BIN_DIR` contains `cmux.app`, so cmux uses the cmux CLI instead of Ghostty AppleScript.
 

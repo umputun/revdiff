@@ -321,7 +321,7 @@ The `revdiff` plugin installs both interactive skills. The separate `revdiff-pla
 
 ## Antigravity CLI Plugin
 
-revdiff ships with a Google Antigravity CLI (`agy`) plugin (`plugins/antigravity/`) providing the `/revdiff` skill with the same terminal overlay workflow as the Claude Code and Codex plugins: smart ref detection, overlay launch across Rex, agterm, tmux, Zellij, herdr, kitty, wezterm, Kaku, cmux, Herdr.app, ghostty, iTerm2, or Emacs vterm, reactive background-task wakeup when a review runs longer than 10 seconds, exit code `10` handling, the `??` explanation loop, and the annotate → fix → re-review feedback loop.
+revdiff ships with a Google Antigravity CLI (`agy`) plugin (`plugins/antigravity/`) providing the `/revdiff:revdiff` skill (also triggered by plain `"revdiff"` prompts) with the same terminal overlay workflow as the Claude Code and Codex plugins: smart ref detection, overlay launch across Rex, agterm, tmux, Zellij, herdr, kitty, wezterm, Kaku, cmux, Herdr.app, ghostty, iTerm2, or Emacs vterm, reactive background-task wakeup when a review runs longer than 10 seconds, exit code `10` handling, the `??` explanation loop, and the annotate → fix → re-review feedback loop.
 
 **Install:**
 
