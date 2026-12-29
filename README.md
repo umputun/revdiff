@@ -321,7 +321,7 @@ The `revdiff` plugin installs both interactive skills. The separate `revdiff-pla
 
 ## Antigravity CLI Plugin
 
-revdiff ships with a Google Antigravity CLI (`agy`) plugin (`plugins/antigravity/`) providing the `/revdiff:revdiff` skill (also triggered by plain `"revdiff"` prompts) with the same terminal overlay workflow as the Claude Code and Codex plugins: smart ref detection, overlay launch across Rex, agterm, tmux, Zellij, herdr, kitty, wezterm, Kaku, cmux, Herdr.app, ghostty, iTerm2, or Emacs vterm, reactive background-task wakeup when a review runs longer than 10 seconds, exit code `10` handling, the `??` explanation loop, and the annotate → fix → re-review feedback loop.
+revdiff ships with a [Google Antigravity CLI](https://antigravity.google/product/antigravity-cli/) (`agy`) plugin providing `/revdiff:revdiff` (also triggered by plain `"revdiff"` prompts) with the same diff review workflow and terminal overlay mechanism as the Claude Code plugin.
 
 **Install:**
 
@@ -329,7 +329,7 @@ revdiff ships with a Google Antigravity CLI (`agy`) plugin (`plugins/antigravity
 agy plugin install https://github.com/umputun/revdiff/tree/master/plugins/antigravity
 ```
 
-**Sandbox note:** `launch-revdiff.sh` and `read-latest-history.sh` run unsandboxed (`BypassSandbox: true`) using literal paths (with `--stdin-file` for piped diffs and `--dir` for other checkouts) so a single `permissions.allow` rule covers `launch-revdiff.sh`. Approve them with "Always Allow" on first run, or pre-allow the exact installed paths in `~/.gemini/antigravity-cli/settings.json`:
+**Sandbox note:** Antigravity's terminal sandbox blocks terminal sockets and `~/.config/revdiff/history` outside the workspace, so the launcher and history scripts run outside the sandbox. Approve them with "Always Allow" on first run, or pre-allow the exact installed paths in `~/.gemini/antigravity-cli/settings.json`:
 
 ```json
 {
@@ -342,7 +342,7 @@ agy plugin install https://github.com/umputun/revdiff/tree/master/plugins/antigr
 }
 ```
 
-Replace `/home/<you>` with your home directory (e.g. `/Users/<you>` on macOS). Business and enterprise accounts use `unsandboxed(...)` with the same paths; personal accounts ignore `unsandboxed` rules. Antigravity App and IDE users without a supported overlay terminal can run `revdiff` standalone in another terminal and ask the agent to load annotations from review history.
+Replace `/home/<you>` with your home directory (e.g. `/Users/<you>` on macOS). Business and enterprise accounts use `unsandboxed(...)` with the same paths; personal accounts ignore `unsandboxed` rules.
 
 **Requirements:**
 

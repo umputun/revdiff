@@ -835,14 +835,14 @@ codex plugin add revdiff-planning@revdiff</code></div>
 
         <!-- antigravity cli plugin -->
         <h2 id="antigravity-install">Antigravity CLI plugin</h2>
-        <p>revdiff ships with a Google Antigravity CLI (<code>agy</code>) plugin (<code>plugins/antigravity/</code>) providing the <code>/revdiff:revdiff</code> slash command (also triggered by plain <code>&ldquo;revdiff&rdquo;</code> prompts) with the same terminal overlay workflow as the Claude Code and Codex plugins.</p>
+        <p>revdiff ships with a <a href="https://antigravity.google/product/antigravity-cli/">Google Antigravity CLI</a> (<code>agy</code>) plugin providing <code>/revdiff:revdiff</code> (also triggered by plain <code>&ldquo;revdiff&rdquo;</code> prompts) with the same diff review and terminal overlay workflow as the Claude Code plugin.</p>
         <div class="code-block"><code>agy plugin install https://github.com/umputun/revdiff/tree/master/plugins/antigravity</code></div>
         <div class="code-block"><code>/revdiff:revdiff              <span class="code-comment"># auto-detect ref</span>
 /revdiff:revdiff HEAD~3 HEAD  <span class="code-comment"># review last 3 commits</span>
 /revdiff:revdiff --staged     <span class="code-comment"># review staged changes</span>
 /revdiff:revdiff all files    <span class="code-comment"># browse all tracked files</span></code></div>
-        <p>The skill treats exit code <code>10</code> as success-with-annotations, supports the <code>??</code> explanation loop, and uses reactive background-task wakeup when a review runs longer than 10 seconds.</p>
-        <p><strong>Sandbox note:</strong> <code>launch-revdiff.sh</code> and <code>read-latest-history.sh</code> run unsandboxed (<code>BypassSandbox: true</code>) via literal paths (with <code>--stdin-file</code> for piped diffs and <code>--dir</code> for other checkouts) so a single <code>permissions.allow</code> rule covers <code>launch-revdiff.sh</code>. Approve them once with &ldquo;Always Allow&rdquo;, or pre-allow the exact installed paths in <code>~/.gemini/antigravity-cli/settings.json</code>:</p>
+        <p>Antigravity treats exit code <code>10</code> as success-with-annotations and keeps captured output.</p>
+        <p><strong>Sandbox note:</strong> Antigravity's terminal sandbox blocks terminal sockets and <code>~/.config/revdiff/history</code> outside the workspace, so the launcher and history scripts run outside the sandbox. Approve them once with &ldquo;Always Allow&rdquo;, or pre-allow the exact installed paths in <code>~/.gemini/antigravity-cli/settings.json</code>:</p>
         <div class="code-block"><code>{
   "permissions": {
     "allow": [
@@ -851,7 +851,7 @@ codex plugin add revdiff-planning@revdiff</code></div>
     ]
   }
 }</code></div>
-        <p>Replace <code>/home/&lt;you&gt;</code> with your home directory (e.g. <code>/Users/&lt;you&gt;</code> on macOS). Business and enterprise accounts use <code>unsandboxed(...)</code> with the same paths; personal accounts ignore <code>unsandboxed</code> rules. Antigravity App and IDE users without a supported overlay terminal can run <code>revdiff</code> standalone and ask the agent to load annotations from review history.</p>
+        <p>Replace <code>/home/&lt;you&gt;</code> with your home directory (e.g. <code>/Users/&lt;you&gt;</code> on macOS). Business and enterprise accounts use <code>unsandboxed(...)</code> with the same paths; personal accounts ignore <code>unsandboxed</code> rules.</p>
         <p>Requirements: <code>revdiff</code> binary on <code>PATH</code> and a supported overlay terminal. Scripts and reference docs are portable copies from the Claude Code plugin, not symlinks.</p>
 
         <!-- opencode integration -->

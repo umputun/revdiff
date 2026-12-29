@@ -63,7 +63,7 @@ Install with `codex plugin marketplace add umputun/revdiff` and `codex plugin ad
 
 ## Antigravity CLI Plugin
 
-Install with `agy plugin install https://github.com/umputun/revdiff/tree/master/plugins/antigravity`. Provides the `/revdiff:revdiff` skill (also triggered by plain `"revdiff"` prompts) with the same terminal overlay workflow, reactive background-task wakeup for longer reviews, exit code 10 handling, `??` explanation loop, and review history recovery. Launcher and history scripts run unsandboxed via literal paths (with `--stdin-file` for piped diffs); pre-allow the exact installed paths in `~/.gemini/antigravity-cli/settings.json` with `command(/home/<you>/.gemini/config/plugins/revdiff/skills/revdiff/scripts/launch-revdiff.sh)` and `command(/home/<you>/.gemini/config/plugins/revdiff/skills/revdiff/scripts/read-latest-history.sh)` (replace `/home/<you>` with your home directory, e.g. `/Users/<you>` on macOS; business and enterprise accounts use `unsandboxed(...)` with the same paths, while personal accounts ignore `unsandboxed` rules).
+Install with `agy plugin install https://github.com/umputun/revdiff/tree/master/plugins/antigravity`. The plugin provides `/revdiff:revdiff` (also triggered by plain `"revdiff"` prompts) with the same diff review workflow as Claude Code. Pre-allow the launcher and history scripts outside the sandbox in `~/.gemini/antigravity-cli/settings.json` with `command(/home/<you>/.gemini/config/plugins/revdiff/skills/revdiff/scripts/launch-revdiff.sh)` and `command(/home/<you>/.gemini/config/plugins/revdiff/skills/revdiff/scripts/read-latest-history.sh)` (`unsandboxed(...)` on business and enterprise accounts).
 
 ## OpenCode Integration
 

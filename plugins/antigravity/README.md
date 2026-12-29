@@ -17,21 +17,13 @@ This directory contains the **Antigravity CLI** (`agy`) plugin for revdiff.
 
 ## Install
 
-Install the plugin directly from GitHub:
+Install the plugin from GitHub:
 
 ```bash
 agy plugin install https://github.com/umputun/revdiff/tree/master/plugins/antigravity
 ```
 
-To test from a local checkout:
-
-```bash
-agy plugin install ./plugins/antigravity
-```
-
-`agy plugin install` copies the plugin into `~/.gemini/config/plugins/revdiff/`. After editing files in a local checkout, re-run `agy plugin install ./plugins/antigravity` and then run `/skills reload` inside an active session (or start a new session).
-
-Antigravity's terminal sandbox blocks terminal multiplexer sockets and `~/.config/revdiff/history` outside the workspace, so `launch-revdiff.sh` and `read-latest-history.sh` run unsandboxed (`BypassSandbox: true`). Approve them with "Always Allow" on first run, or pre-allow the exact installed paths in `~/.gemini/antigravity-cli/settings.json`:
+Antigravity's terminal sandbox blocks terminal sockets and `~/.config/revdiff/history` outside the workspace, so `launch-revdiff.sh` and `read-latest-history.sh` run outside the sandbox. Approve them with "Always Allow" on first run, or pre-allow the exact installed paths in `~/.gemini/antigravity-cli/settings.json`:
 
 ```json
 {
@@ -65,7 +57,7 @@ Annotations are captured on exit. Antigravity classifies them as code-change dir
 ## Differences from Claude Code plugin
 
 - Native Antigravity manifest (`plugin.json`) installed from `plugins/antigravity`
-- Script paths use literal absolute `<skill-dir>/scripts/...` paths (no `resolve-launcher.sh` subshell or `$VAR` command names) and `--stdin-file=PATH` for piped diffs so a single prefix-matched "Always Allow" or `permissions.allow` rule covers `launch-revdiff.sh`
+- Script paths resolve directly from the installed skill directory as literal paths (no `resolve-launcher.sh` override chain or `$VAR` command names) so prefix-matched allow rules work
 - Long-running reviews use `WaitMsBeforeAsync: 10000` with Antigravity's reactive background-task wakeup (instead of a 30-minute foreground timeout)
 - `AskUserQuestion` replaced with Antigravity's `ask_question` tool; `EnterPlanMode` replaced with inline markdown plan + confirmation prompt
 
