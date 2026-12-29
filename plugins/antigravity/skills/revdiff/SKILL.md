@@ -9,11 +9,11 @@ Review diffs with inline annotations using revdiff TUI in a terminal overlay. Wo
 
 ## Script Path Resolution
 
-Resolve `<skill-dir>` from this skill's absolute `SKILL.md` path in `<skills>` (its parent directory) and substitute that literal path in every script call (`<skill-dir>/scripts/detect-ref.sh`, `<skill-dir>/scripts/launch-revdiff.sh`, `<skill-dir>/scripts/read-latest-history.sh`). Do not wrap command paths in `$SCRIPT_DIR` or `$(...)`, which disable Antigravity's prefix-matched "Always Allow" approvals.
+Resolve `<skill-dir>` from this skill's absolute `SKILL.md` path in `<skills>` (its parent directory) and substitute that literal path for `<skill-dir>` in every script call. Do not assign `$SCRIPT_DIR` or use `$(...)`: each `run_command` runs in a fresh shell, and variable or command substitutions break Antigravity's prefix-matched allow rules.
 
-Run `detect-ref.sh` sandboxed first (`BypassSandbox: false`); rerun with `BypassSandbox: true` if `--dir` is outside the workspace, it cannot start, or it reports `branch: unknown` (e.g. a linked git worktree). Run `launch-revdiff.sh` and `read-latest-history.sh` with `BypassSandbox: true` (terminal sockets and `~/.config/revdiff/history`).
+Run `detect-ref.sh` sandboxed first (`BypassSandbox: false`); rerun with `BypassSandbox: true` if `--dir` is outside the workspace, the script cannot start, or it reports `branch: unknown` (e.g. a linked git worktree). Run `launch-revdiff.sh` and `read-latest-history.sh` with `BypassSandbox: true` (terminal sockets and `~/.config/revdiff/history` live outside the sandbox).
 
-**Note**: `${CLAUDE_PLUGIN_DATA}` launcher overrides are Claude-only; Antigravity users edit `launch-revdiff.sh` in a local checkout and reinstall with `agy plugin install`.
+**Note**: the launcher override chain (user via `${CLAUDE_PLUGIN_DATA}` → bundled) is Claude-only. Antigravity users can customize the launcher in a local checkout and reinstall the plugin with `agy plugin install`.
 
 ## Activation Triggers
 
@@ -33,10 +33,11 @@ If the user asks a question about revdiff (configuration, themes, keybindings, i
 - `references/install.md` — installation methods and plugin setup
 - `references/config.md` — config file, options, colors, chroma themes
 - `references/usage.md` — examples, key bindings, output format
+- `references/examples.md` — example review sessions
 
 ## Using Existing Review History
 
-If the user says things like "locate my review", "use my latest revdiff annotations", "pull up the review I just did in another terminal", or "what did I annotate earlier" — the user ran revdiff outside this plugin flow and wants the agent to process the stored annotations. Read the most recent file from the persistent history directory via the helper script, then process the annotations through Step 3.5 classification as if they had come from a fresh launcher call:
+If the user says things like "locate my review", "use my latest revdiff annotations", "pull up the review I just did in another terminal", or "what did I annotate earlier" — the user ran revdiff outside this plugin flow and wants Antigravity to process the stored annotations. Read the most recent file from the persistent history directory via the helper script, then process the annotations through Step 3.5 classification as if they had come from a fresh launcher call:
 
 ```bash
 <skill-dir>/scripts/read-latest-history.sh
@@ -52,18 +53,22 @@ When the user asks to open an in-session review in revdiff (the conversation alr
 
 ## Reviewing a Diff That Lives Outside the Working Tree
 
-For non-working-tree diffs — GitHub PR diffs, patch files, `git format-patch -1 --stdout`, remote-only PRs, or pasted unified diffs — pass the diff to `revdiff --stdin` via `--stdin-file=PATH`. revdiff auto-detects unified diffs as a multi-file diff (falling back to raw text on malformed patches). Separating the producer from `launch-revdiff.sh` avoids needing a separate unsandboxed approval for each pipeline stage.
+Some review targets are not the current repo state: a GitHub PR diff, a patch file on disk, or `git format-patch -1 --stdout` output. Pipe the unified diff into `revdiff --stdin` and the input is parsed as a real multi-file diff (one tree entry per file, hunk navigation, per-file annotations) instead of a context-only buffer. revdiff auto-detects the unified-diff signature; on a malformed patch the input falls back silently to raw-text mode.
 
-1. For command output, write to a private temp file and print the path (use an existing patch file's path directly):
-   ```bash
-   f=$(mktemp "${TMPDIR:-/tmp}/revdiff-input-XXXXXX") && gh pr diff 123 > "$f" && echo "$f" || { rm -f "$f"; false; }
-   ```
-   Pass `BypassSandbox: true` for network commands like `gh pr diff` (or `curl -fsSL https://github.com/<owner>/<repo>/pull/<N>.diff` for public GitHub PRs when `gh` is unavailable; sandbox has no network by default); local commands like `git format-patch -1 --stdout` run sandboxed.
-2. Run the launcher (`BypassSandbox: true`, `WaitMsBeforeAsync: 10000`):
-   ```bash
-   <skill-dir>/scripts/launch-revdiff.sh --stdin-file=/path/printed/in/step/1
-   ```
-3. After reading output and exit status, remove the step-1 temp file in a separate call (never remove a user-supplied patch file).
+Use this instead of the normal launcher flow when:
+- the user asks to "review PR #N", "review this patch", "review `gh pr diff` output", or supplies a patch URL/path
+- the diff describes commits that are not checked out locally (e.g. someone else's branch on a remote-only PR)
+- the user pastes a unified diff and asks for a review of *that diff*, not the working tree
+
+Example invocations (route through the same launcher as the normal flow):
+
+```bash
+gh pr diff 123 | <skill-dir>/scripts/launch-revdiff.sh --stdin
+git format-patch -1 --stdout | <skill-dir>/scripts/launch-revdiff.sh --stdin
+cat /tmp/feature.patch | <skill-dir>/scripts/launch-revdiff.sh --stdin
+```
+
+Run the whole pipeline with `BypassSandbox: true` and `WaitMsBeforeAsync: 10000` (as in Step 2).
 
 `--stdin` is mutually exclusive with refs, `--staged`, `--only`, `--all-files`, `--include`, `--exclude`, and `--annotations`, so do not combine with the Step 1 ref detection — go directly to Step 3 once the launcher returns. Annotations come back keyed by the real file paths from the diff (not by `--stdin-name`).
 
@@ -72,7 +77,7 @@ For non-working-tree diffs — GitHub PR diffs, patch files, `git format-patch -
 1. Launch revdiff in a terminal overlay (Rex zoomed split, agterm full-pane overlay, tmux popup, Zellij floating pane, herdr tab, kitty overlay, wezterm/Kaku split-pane, cmux split, Herdr.app overlay, ghostty split+zoom, iTerm2 split pane, or Emacs vterm frame)
 2. User navigates the diff, adds annotations on specific lines
 3. On quit, annotations are captured from stdout
-4. The agent reads annotations and addresses each one
+4. Antigravity reads annotations and addresses each one
 5. Loop: re-launch revdiff to verify fixes, user can add more annotations
 6. If the user quits without annotations, report that no annotations were captured and stop the review workflow
 
@@ -98,7 +103,7 @@ For non-working-tree diffs — GitHub PR diffs, patch files, `git format-patch -
 
 **Ref mode**: If `$ARGUMENTS` contains explicit ref(s) (e.g., `HEAD~1`, `main`, or `main feature` for two-ref diff), use as-is.
 
-**Auto-detect**: If no ref provided, run the smart detection script (`BypassSandbox: false`; rerun with `BypassSandbox: true` if `--dir` is outside the workspace, it cannot start, or `branch: unknown`):
+**Auto-detect**: If no ref provided, run the smart detection script:
 
 ```bash
 <skill-dir>/scripts/detect-ref.sh
@@ -113,8 +118,9 @@ The script outputs structured fields:
 **When `use_staged: true`**, pass `--staged` to the launcher. This means all changes are in the index (staged) with nothing unstaged — without `--staged`, revdiff would show an empty diff.
 
 **When `needs_ask: true`** (on a feature branch with uncommitted changes), use `ask_question` with options:
-- **"Uncommitted only"** — pass no ref (review just working changes; include `--staged` when `use_staged: true`)
-- **"Branch vs {main_branch}"** — pass `main_branch` as ref (full branch diff including uncommitted)
+
+- **Uncommitted only** — pass no ref (review just working changes)
+- **Branch vs {main_branch}** — pass main_branch as ref (full branch diff including uncommitted)
 
 **When `needs_ask: false`**, use `suggested_ref` directly:
 - On main + uncommitted → no ref (uncommitted changes)
@@ -148,11 +154,17 @@ Run the launcher script via `run_command` with `BypassSandbox: true` and `WaitMs
 <skill-dir>/scripts/launch-revdiff.sh [base] [against] [--dir=/abs/path] [--staged] [--untracked] [--word-diff] [--filter-unreviewed] [--cross-file-motion] [--stop-at-annotations] [--only=file1] [--all-files] [--exclude=prefix] [--description=text|--description-file=path]
 ```
 
-**IMPORTANT — long-running command**: The launcher blocks until the user quits revdiff. Reviews >10s move to a background task automatically after `WaitMsBeforeAsync` — normal, not a timeout. Briefly inform the user, stop calling tools to end your turn, and never poll `manage_task` or kill the task; Antigravity wakes you automatically with exit `10` (annotations) / `0` (none) and stdout. If interrupted, use the Step 3 fallback.
+**IMPORTANT — long-running command**: The launcher blocks until the user finishes reviewing in the TUI overlay. In Antigravity, `run_command` waits up to 10 seconds (`WaitMsBeforeAsync: 10000`) and then automatically transitions the running launcher into a background task — this is normal, not a timeout. Briefly inform the user, stop calling tools to end your turn, and never poll `manage_task` or kill the task; Antigravity wakes you automatically when revdiff exits with exit `10` (annotations) or `0` (none) and stdout. If the background task fails or times out instead, the fallback in Step 3 handles it.
+
+**Disconnect-resilient tmux window mode**: when running under tmux, prefix the launcher with `REVDIFF_TMUX_WINDOW=1` to open revdiff in a persistent, server-owned tmux window instead of a client-owned `display-popup`. The review then survives a dropped SSH or tmux client — reattach and it is still there. This is a launcher environment variable, not a revdiff flag.
 
 **Herdr.app overlay**: Herdr.app and herdr are different backends; the launcher detects Herdr.app by `$HC_TERMINAL_ID` and opens revdiff as an overlay over the window. If you hide the review overlay, reopen the `revdiff-…` terminal from the Agents list in the sidebar; the agent waits until you quit revdiff.
 
-**Optional launcher env vars**: prefix `REVDIFF_TMUX_WINDOW=1` for a disconnect-resilient, server-owned tmux window instead of a popup; `REVDIFF_HERDR_PANE=1`, `REVDIFF_AGTERM_PANE=1`, and `REVDIFF_AGTERM_SIZE_PERCENT=N` configure herdr/agterm overlays (launcher env vars, not revdiff flags; see `references/usage.md`).
+**Pane-scoped overlay (herdr)**: when running under herdr, `REVDIFF_HERDR_PANE=1` opens revdiff in a zoomed split of the agent's own pane instead of a new fullscreen tab, keeping the agent pane one keypress away. The user sets it in the environment; it falls back to the tab overlay on an older herdr CLI. This is a launcher environment variable, not a revdiff flag.
+
+**Pane-scoped overlay (agterm)**: when running in an agterm split, `REVDIFF_AGTERM_PANE=1` opens revdiff in the agent's own pane instead of over the whole session, leaving the sibling pane live and visible. The user sets it in the environment; it is ignored outside a split. This is a launcher environment variable, not a revdiff flag.
+
+**Floating panel (agterm)**: `REVDIFF_AGTERM_SIZE_PERCENT=N` (1-100) opens the session-wide agterm overlay as a floating panel at N percent of the session, keeping the agent's chat visible around the review. The user sets it in the environment; a pane-scoped overlay ignores it. This is a launcher environment variable, not a revdiff flag.
 
 The script:
 - Detects available terminal (Rex → agterm → tmux → Zellij → herdr → kitty → wezterm/Kaku → cmux → Herdr.app → ghostty → iTerm2 → Emacs vterm)
@@ -164,7 +176,7 @@ The bundled launcher sets `REVDIFF_EXIT_CODE_ON_ANNOTATIONS`; exit `10` means an
 
 ### Step 3: Process Annotations
 
-**Collecting launcher output**: Normally the launcher returns (within `WaitMsBeforeAsync` or via reactive background-task wakeup) with annotations on stdout — process them below. Exit `10` means annotations were captured, not a failure. On `no overlay terminal available` (e.g. Antigravity App/IDE sidebars without a multiplexer), advise running `revdiff` in a terminal and asking to load latest revdiff annotations. If it times out instead, revdiff is still open in the overlay and nothing is lost (`q` saves on quit, `O` flushes anytime). Do NOT retry the launcher. Use the fallback:
+**Collecting launcher output**: In the normal case the launcher returns (within `WaitMsBeforeAsync` or via reactive background-task wakeup) with annotations on stdout — process them as described below. If `run_command` reports exit `10`, read stdout and process it as annotations; do not call it a failure. If `run_command` instead reports a timeout, only the launcher process died, but revdiff itself is still open in the overlay and no annotations are lost: revdiff writes them to disk the moment the user quits, and `O` flushes them any time. Do NOT retry the launcher. Use the fallback:
 
 1. Reassure the user and offer both paths, making clear nothing is lost — keep it short and do NOT explain the save mechanics (disk writes, `O` flush, quit-to-save); the user does not need them. Say something like: "The process waiting on your revdiff review timed out and exited — that's harmless, and any annotations you made are safe. Whenever you're done, message me and tell me to either load your annotations and continue, or that you're done and want to stop." Do NOT assume they want to load; quitting with no annotations, or choosing to stop, is a valid outcome.
 2. Wait for the user to reply. They cannot respond while the overlay has focus, so their reply means they are back at the session (they quit, or flushed with `O` and switched back).
@@ -251,26 +263,4 @@ When the script produces no output, no annotations were captured. Inform the use
 
 ## Example Sessions
 
-```
-User: "revdiff HEAD~1"
-→ launch revdiff on HEAD~1 → user annotates handler.go:43 ("use errors.Is()") and quits
-→ present plan → user approves → apply fix → re-launch revdiff HEAD~1
-→ user quits without annotations → "No annotations were captured."
-```
-
-```
-User: "revdiff HEAD~3"
-→ user annotates server.go:72 ("explain what this mutex protects") → write /tmp/revdiff-explain-XXXXXX.md
-→ launch revdiff --only=/tmp/revdiff-explain-XXXXXX.md → refine on follow-up annotations until clean exit
-→ delete temp file → re-launch revdiff HEAD~3 → clean exit → "No annotations were captured."
-```
-
-```
-User: "revdiff all files exclude vendor"
-→ launch revdiff --all-files --exclude=vendor → user browses tracked files and annotates → same loop
-```
-
-```
-User: "revdiff docs/plans/feature.md"
-→ test -f succeeds → launch revdiff --only=docs/plans/feature.md → user annotates prose → same loop
-```
+See `references/examples.md`.

@@ -8,7 +8,7 @@ This directory contains the **Antigravity CLI** (`agy`) plugin for revdiff.
 - `assets/logo.png` — plugin logo
 - `skills/revdiff/SKILL.md` — diff review skill (same workflow as Claude Code and Codex plugins)
 - `skills/revdiff/scripts/` — detect-ref.sh, launch-revdiff.sh, read-latest-history.sh, agentdeck-window.sh
-- `skills/revdiff/references/` — config.md, install.md, usage.md
+- `skills/revdiff/references/` — config.md, examples.md, install.md, usage.md
 
 ## Requirements
 
@@ -23,7 +23,9 @@ Install the plugin from GitHub:
 agy plugin install https://github.com/umputun/revdiff/tree/master/plugins/antigravity
 ```
 
-Antigravity's terminal sandbox blocks terminal sockets and `~/.config/revdiff/history` outside the workspace, so `launch-revdiff.sh` and `read-latest-history.sh` run outside the sandbox. Approve them with "Always Allow" on first run, or pre-allow the exact installed paths in `~/.gemini/antigravity-cli/settings.json`:
+Antigravity's terminal sandbox blocks terminal sockets and `~/.config/revdiff/history` outside the workspace, so `launch-revdiff.sh` and `read-latest-history.sh` run outside the sandbox. Normally, approve each launch when Antigravity prompts.
+
+Optionally, to skip per-launch prompts, add permanent allow rules for the exact installed paths in `~/.gemini/antigravity-cli/settings.json`:
 
 ```json
 {
@@ -37,6 +39,8 @@ Antigravity's terminal sandbox blocks terminal sockets and `~/.config/revdiff/hi
 ```
 
 Replace `/home/<you>` with your home directory (e.g. `/Users/<you>` on macOS). Business and enterprise accounts use `unsandboxed(...)` with the same paths; personal accounts ignore `unsandboxed` rules.
+
+**Warning:** a permanent rule (or choosing "Always Allow") lets the agent run `launch-revdiff.sh` outside the sandbox with any arguments and no prompt — including `--post-flush-command` (which runs a shell command after a successful annotation flush, `O` by default) and `--dir` (which runs revdiff, and git with the target repository's own config, outside the sandbox in the directory `--dir` names).
 
 ## Skills
 

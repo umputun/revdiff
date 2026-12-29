@@ -99,7 +99,7 @@ TUI for reviewing diffs, files, and documents with inline annotations, built wit
 ## Antigravity Plugin
 - Lives at `plugins/antigravity/` with native `plugin.json`, `assets/logo.png`, and `skills/revdiff/`
 - Scripts in `plugins/antigravity/skills/revdiff/scripts/` match `plugins/codex/skills/revdiff/scripts/` (copies of `.claude-plugin/skills/revdiff/scripts/` with the `# source:` header), while `config.md` and `usage.md` in `references/` match `.claude-plugin/skills/revdiff/references/` (validated in CI by `.github/scripts/validate-antigravity-plugin.py`)
-- `SKILL.md` mirrors `plugins/codex/skills/revdiff/SKILL.md`, using literal `<skill-dir>/scripts/...` paths and `--stdin-file=PATH` for prefix-matched `BypassSandbox: true` approvals, `ask_question`, and `WaitMsBeforeAsync: 10000` reactive background-task wakeup
+- `SKILL.md` mirrors `plugins/codex/skills/revdiff/SKILL.md`, using literal `<skill-dir>/scripts/...` paths, `BypassSandbox: true` sandbox rules, `ask_question`, `WaitMsBeforeAsync: 10000` reactive background-task wakeup, and `references/examples.md` for example sessions to stay within `agy`'s 24,000-byte `SKILL.md` preload limit
 - **Testing locally**: `agy plugin validate --strict ./plugins/antigravity` and `agy plugin install ./plugins/antigravity`. Install copies the plugin into `~/.gemini/config/plugins/revdiff/`, so after editing files in a local checkout, re-run `agy plugin install ./plugins/antigravity` and then run `/skills reload` inside `agy` (or start a new session)
 
 ## OpenCode Plugin

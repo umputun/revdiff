@@ -842,7 +842,7 @@ codex plugin add revdiff-planning@revdiff</code></div>
 /revdiff:revdiff --staged     <span class="code-comment"># review staged changes</span>
 /revdiff:revdiff all files    <span class="code-comment"># browse all tracked files</span></code></div>
         <p>Antigravity treats exit code <code>10</code> as success-with-annotations and keeps captured output.</p>
-        <p><strong>Sandbox note:</strong> Antigravity's terminal sandbox blocks terminal sockets and <code>~/.config/revdiff/history</code> outside the workspace, so the launcher and history scripts run outside the sandbox. Approve them once with &ldquo;Always Allow&rdquo;, or pre-allow the exact installed paths in <code>~/.gemini/antigravity-cli/settings.json</code>:</p>
+        <p><strong>Sandbox note:</strong> Antigravity's terminal sandbox blocks terminal sockets and <code>~/.config/revdiff/history</code> outside the workspace, so <code>launch-revdiff.sh</code> and <code>read-latest-history.sh</code> run outside the sandbox &mdash; approve each launch when Antigravity prompts. Optionally, to skip per-launch prompts, add permanent allow rules for the exact installed paths in <code>~/.gemini/antigravity-cli/settings.json</code>:</p>
         <div class="code-block"><code>{
   "permissions": {
     "allow": [
@@ -852,6 +852,7 @@ codex plugin add revdiff-planning@revdiff</code></div>
   }
 }</code></div>
         <p>Replace <code>/home/&lt;you&gt;</code> with your home directory (e.g. <code>/Users/&lt;you&gt;</code> on macOS). Business and enterprise accounts use <code>unsandboxed(...)</code> with the same paths; personal accounts ignore <code>unsandboxed</code> rules.</p>
+        <p><strong>Warning:</strong> a permanent rule (or choosing &ldquo;Always Allow&rdquo;) lets the agent run <code>launch-revdiff.sh</code> outside the sandbox with any arguments and no prompt &mdash; including <code>--post-flush-command</code> (which runs a shell command after a successful annotation flush, <code>O</code> by default) and <code>--dir</code> (which runs revdiff, and git with the target repository's own config, outside the sandbox in that directory).</p>
         <p>Requirements: <code>revdiff</code> binary on <code>PATH</code> and a supported overlay terminal. Scripts and reference docs are portable copies from the Claude Code plugin, not symlinks.</p>
 
         <!-- opencode integration -->

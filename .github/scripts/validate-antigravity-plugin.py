@@ -82,6 +82,7 @@ def main() -> None:
         "usage.md differs from plugins/codex/skills/revdiff/references/usage.md"
     )
     assert (skill_root / "references" / "install.md").is_file(), "missing reference: install.md"
+    assert (skill_root / "references" / "examples.md").is_file(), "missing reference: examples.md"
 
     skill_md = skill_root / "SKILL.md"
     assert skill_md.is_file(), "missing skills/revdiff/SKILL.md"
