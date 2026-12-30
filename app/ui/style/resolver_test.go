@@ -484,6 +484,19 @@ func TestResolver_CursorLine(t *testing.T) {
 		assert.Equal(t, ansiColor(want, 48), string(NewResolver(sc).CursorLine().WordDiffBg(diff.ChangeAdd)))
 	})
 
+	t.Run("changed lines without a background get the cursor line color", func(t *testing.T) {
+		ec := fullColorsForTesting
+		ec.CursorLineBg = "#3c3836"
+		ec.AddBg, ec.RemoveBg, ec.ModifyBg, ec.WordAddBg = "", "", "", ""
+		empty := NewResolver(ec).CursorLine()
+		want := ansiColor("#3c3836", 48)
+		assert.Equal(t, want, string(empty.LineBg(diff.ChangeAdd)))
+		assert.Equal(t, want, string(empty.LineBg(diff.ChangeRemove)))
+		assert.Equal(t, want, string(empty.Color(ColorKeyModifyLineBg)))
+		assert.Equal(t, lipgloss.Color("#3c3836"), empty.LineStyle(diff.ChangeAdd, true).GetBackground())
+		assert.Empty(t, string(empty.WordDiffBg(diff.ChangeAdd)))
+	})
+
 	t.Run("unset color and plain resolver return the resolver itself", func(t *testing.T) {
 		base := NewResolver(fullColorsForTesting)
 		assert.Equal(t, base, base.CursorLine())

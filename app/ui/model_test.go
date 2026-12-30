@@ -1955,6 +1955,30 @@ func TestModel_FocusMoveToTreeRemovesCursor(t *testing.T) {
 	}
 }
 
+func TestModel_FocusMoveKeepsScrollPosition(t *testing.T) {
+	var lines []diff.DiffLine
+	for i := 1; i <= 60; i++ {
+		lines = append(lines, diff.DiffLine{OldNum: i, NewNum: i, Content: fmt.Sprintf("line %d", i), ChangeType: diff.ChangeContext})
+	}
+	for name, msg := range map[string]tea.Msg{"tab": tea.KeyMsg{Type: tea.KeyTab}, "click on the tree": leftPressAt(5, 1)} {
+		t.Run(name, func(t *testing.T) {
+			m := loadFileIntoModel(t, []string{"a.go", "b.go"}, map[string][]diff.DiffLine{"a.go": lines, "b.go": lines})
+			m.layout.focus = paneDiff
+			m.layout.viewport.SetContent(m.renderDiff())
+			result, _ := m.Update(wheelMsg(tea.MouseButtonWheelDown, 60, 5, false))
+			m = result.(Model)
+			offset := m.layout.viewport.YOffset
+			require.Positive(t, offset)
+
+			result, _ = m.Update(msg)
+			model := result.(Model)
+			require.Equal(t, paneTree, model.layout.focus)
+			assert.Equal(t, offset, model.layout.viewport.YOffset)
+			assert.NotContains(t, strings.Join(model.layout.viewport.lines, "\n"), "▶")
+		})
+	}
+}
+
 func TestModel_FocusMoveToDiffKeepsFileListNotices(t *testing.T) {
 	lines := []diff.DiffLine{{OldNum: 1, NewNum: 1, Content: "ctx", ChangeType: diff.ChangeContext}}
 	tests := []struct {

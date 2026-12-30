@@ -1,5 +1,7 @@
 package style
 
+import "cmp"
+
 // Colors holds hex color values (#rrggbb) for TUI rendering.
 // This is the construction input for NewResolver — it is not part of
 // any type's runtime API.
@@ -75,9 +77,13 @@ func (c Colors) normalize() Colors {
 
 // cursorLine returns the palette for the cursor row. change backgrounds move toward Normal rather
 // than being replaced, so an added row still reads as added and word-diff ranges stay visible.
+// a changed row with no background of its own takes CursorLineBg, or it would lose the highlight.
 func (c Colors) cursorLine() Colors {
 	for _, bg := range []*string{&c.AddBg, &c.RemoveBg, &c.ModifyBg, &c.WordAddBg, &c.WordRemoveBg} {
 		*bg = blend(*bg, c.Normal, cursorLineBlend)
+	}
+	for _, bg := range []*string{&c.AddBg, &c.RemoveBg, &c.ModifyBg} {
+		*bg = cmp.Or(*bg, c.CursorLineBg)
 	}
 	return c
 }

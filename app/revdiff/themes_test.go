@@ -182,6 +182,7 @@ func TestListThemesOutput(t *testing.T) {
 }
 
 func TestCollectColors(t *testing.T) {
+	t.Setenv("REVDIFF_COLOR_CURSOR_LINE_BG", "")
 	opts, err := parseArgs(noConfigArgs(t))
 	require.NoError(t, err)
 	colors := collectColors(opts)
@@ -626,6 +627,34 @@ func TestThemeCatalog_Persist(t *testing.T) {
 func TestThemeCatalog_PersistEmptyPath(t *testing.T) {
 	tc := &themeCatalog{catalog: theme.NewCatalog(t.TempDir()), configPath: ""}
 	require.NoError(t, tc.Persist("dracula"), "empty config path should be a no-op")
+}
+
+func TestOptsToStyleColors_CursorLineBg(t *testing.T) {
+	const want = "#343746"
+	t.Run("flag", func(t *testing.T) {
+		opts, err := parseArgs(append(noConfigArgs(t), "--color-cursor-line-bg="+want))
+		require.NoError(t, err)
+		assert.Equal(t, want, optsToStyleColors(opts).CursorLineBg)
+	})
+	t.Run("env", func(t *testing.T) {
+		t.Setenv("REVDIFF_COLOR_CURSOR_LINE_BG", want)
+		opts, err := parseArgs(noConfigArgs(t))
+		require.NoError(t, err)
+		assert.Equal(t, want, optsToStyleColors(opts).CursorLineBg)
+	})
+	t.Run("config file", func(t *testing.T) {
+		cfg := filepath.Join(t.TempDir(), "config")
+		require.NoError(t, os.WriteFile(cfg, []byte("color-cursor-line-bg = "+want+"\n"), 0o600))
+		opts, err := parseArgs([]string{"--config=" + cfg})
+		require.NoError(t, err)
+		assert.Equal(t, want, optsToStyleColors(opts).CursorLineBg)
+	})
+	t.Run("unset", func(t *testing.T) {
+		t.Setenv("REVDIFF_COLOR_CURSOR_LINE_BG", "")
+		opts, err := parseArgs(noConfigArgs(t))
+		require.NoError(t, err)
+		assert.Empty(t, optsToStyleColors(opts).CursorLineBg)
+	})
 }
 
 func TestColorsFromTheme(t *testing.T) {

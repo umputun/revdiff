@@ -1034,9 +1034,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.inConfirmDiscard {
 			return m.handleConfirmDiscardKey(msg)
 		}
-		return m.handleKeyWithFocusRepaint(msg)
+		return m.withFocusRepaint(m.handleKey(msg))
 	case tea.MouseMsg:
-		return m.handleMouse(msg)
+		return m.withFocusRepaint(m.handleMouse(msg))
 	case tea.WindowSizeMsg:
 		return m.handleResize(msg)
 	case filesLoadedMsg:
@@ -1084,27 +1084,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m Model) handleKeyWithFocusRepaint(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	focus := m.layout.focus
-	result, cmd := m.handleKey(msg)
+// withFocusRepaint redraws the diff when the handled input moved focus between panes, because the
+// cursor row is drawn only under diff focus. a visible file-list notice stays on screen.
+func (m Model) withFocusRepaint(result tea.Model, cmd tea.Cmd) (tea.Model, tea.Cmd) {
 	next, ok := result.(Model)
-	if !ok {
+	if !ok || next.layout.focus == m.layout.focus {
 		return result, cmd
 	}
-	next.repaintOnFocusChange(focus)
+	if len(next.filesNotice) > 0 && slices.Equal(next.layout.viewport.lines, next.filesNotice) {
+		return next, cmd
+	}
+	next.layout.viewport.SetContent(next.renderDiff())
 	return next, cmd
-}
-
-// repaintOnFocusChange redraws the diff when focus is no longer on prev, because the cursor row
-// is drawn only under diff focus. a visible file-list notice stays on screen.
-func (m *Model) repaintOnFocusChange(prev pane) {
-	if m.layout.focus == prev {
-		return
-	}
-	if len(m.filesNotice) > 0 && slices.Equal(m.layout.viewport.lines, m.filesNotice) {
-		return
-	}
-	m.layout.viewport.SetContent(m.renderDiff())
 }
 
 func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
