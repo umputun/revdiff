@@ -75,6 +75,7 @@ def main() -> None:
     )
     assert (skill_root / "references" / "install.md").is_file(), "missing reference: install.md"
     assert (skill_root / "references" / "examples.md").is_file(), "missing reference: examples.md"
+    assert (skill_root / "references" / "recovery.md").is_file(), "missing reference: recovery.md"
 
     skill_md = skill_root / "SKILL.md"
     assert skill_md.is_file(), "missing skills/revdiff/SKILL.md"

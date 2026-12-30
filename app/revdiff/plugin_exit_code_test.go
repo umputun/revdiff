@@ -2787,7 +2787,7 @@ func TestSkillOutputFallbackSelectsOwnRecentFile(t *testing.T) {
 		{".claude-plugin", "skills", "revdiff", "SKILL.md"},
 		{"plugins", "codex", "skills", "revdiff", "SKILL.md"},
 		{"plugins", "codex", "skills", "revdiff-plan", "SKILL.md"},
-		{"plugins", "antigravity", "skills", "revdiff", "SKILL.md"},
+		{"plugins", "antigravity", "skills", "revdiff", "references", "recovery.md"},
 	} {
 		for line := range strings.SplitSeq(readRepoFile(t, root, rel...), "\n") {
 			if trimmed := strings.TrimSpace(line); strings.HasPrefix(trimmed, `output_file="$(`) {
@@ -2850,6 +2850,7 @@ func TestDetectRefDecision(t *testing.T) {
 		"claude": filepath.Join(root, ".claude-plugin", "skills", "revdiff", "scripts", "detect-ref.sh"),
 		"codex":  filepath.Join(root, "plugins", "codex", "skills", "revdiff", "scripts", "detect-ref.sh"),
 		"pi":     filepath.Join(root, "plugins", "pi", "scripts", "detect-ref.sh"),
+		"agy":    filepath.Join(root, "plugins", "antigravity", "skills", "revdiff", "scripts", "detect-ref.sh"),
 	}
 	tests := []struct {
 		name  string
@@ -2864,6 +2865,24 @@ func TestDetectRefDecision(t *testing.T) {
 			setup: [][]string{{"init", "-q", "-b", "master"}, {"commit", "-q", "--allow-empty", "-m", "initial"},
 				{"checkout", "-q", "-b", "feature"}},
 			want: []string{"main_branch: master", "suggested_ref: master", "needs_ask: false"}},
+		{name: "git main branch only on the remote is compared as origin/main", tool: "git",
+			setup: [][]string{{"init", "-q", "-b", "feature"}, {"commit", "-q", "--allow-empty", "-m", "initial"},
+				{"update-ref", "refs/remotes/origin/main", "HEAD"},
+				{"symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"}},
+			want: []string{"main_branch: origin/main", "is_main: false", "suggested_ref: origin/main", "needs_ask: false"}},
+		{name: "git pruned origin HEAD falls back to local main", tool: "git",
+			setup: [][]string{{"init", "-q", "-b", "main"}, {"commit", "-q", "--allow-empty", "-m", "initial"},
+				{"symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master"}, {"checkout", "-q", "-b", "feature"}},
+			want: []string{"main_branch: main", "is_main: false", "suggested_ref: main", "needs_ask: false"}},
+		{name: "git pruned origin HEAD without a local main asks", tool: "git",
+			setup: [][]string{{"init", "-q", "-b", "feature"}, {"commit", "-q", "--allow-empty", "-m", "initial"},
+				{"symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master"}},
+			want: []string{"main_branch: ", "suggested_ref: ", "needs_ask: true"}},
+		{name: "git local main wins over the remote one", tool: "git",
+			setup: [][]string{{"init", "-q", "-b", "main"}, {"commit", "-q", "--allow-empty", "-m", "initial"},
+				{"update-ref", "refs/remotes/origin/main", "HEAD"},
+				{"symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"}, {"checkout", "-q", "-b", "feature"}},
+			want: []string{"main_branch: main", "is_main: false", "suggested_ref: main", "needs_ask: false"}},
 		{name: "git without commits browses all files", tool: "git",
 			setup: [][]string{{"init", "-q", "-b", "trunk"}},
 			want:  []string{"main_branch: ", "suggested_ref: --all-files", "needs_ask: false"}},
@@ -3646,6 +3665,25 @@ async function testCleanRepoWithoutMainStops(): Promise<void> {
 	}
 }
 
+async function testMainOnlyOnRemote(): Promise<void> {
+	const repo = initGitRepo();
+	try {
+		runGit(repo, ["branch", "-m", "main", "feature"]);
+		runGit(repo, ["update-ref", "refs/remotes/origin/main", "HEAD"]);
+		runGit(repo, ["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
+		let launch = await detectSmartLaunch(fakeCtx(), repo);
+		assertArray(launch!.args, ["origin/main"], "remote-only main should be compared as origin/main");
+		runGit(repo, ["branch", "main"]);
+		launch = await detectSmartLaunch(fakeCtx(), repo);
+		assertArray(launch!.args, ["main"], "local main should win over origin/main");
+		runGit(repo, ["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master"]);
+		launch = await detectSmartLaunch(fakeCtx(), repo);
+		assertArray(launch!.args, ["main"], "pruned origin/HEAD should fall back to local main");
+	} finally {
+		rmSync(repo, { recursive: true, force: true });
+	}
+}
+
 async function testStagedSmartDetection(): Promise<void> {
 	const oldCwd = process.cwd();
 	const mainRepo = initGitRepo();
@@ -3693,6 +3731,7 @@ await testArgumentResolution();
 await testRefLikePathArgKeepsRef();
 await testNeedsAskWithoutMainStops();
 await testCleanRepoWithoutMainStops();
+await testMainOnlyOnRemote();
 await testStagedSmartDetection();
 console.log("pi extension executable behavior ok");
 `

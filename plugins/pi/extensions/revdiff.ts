@@ -673,7 +673,13 @@ function detectSmartRefFallback(cwd: string): SmartDetectResult | undefined {
 function detectMainBranch(cwd: string): string {
 	const remoteHead = gitStdout(["symbolic-ref", "refs/remotes/origin/HEAD"], cwd);
 	if (remoteHead.startsWith("refs/remotes/origin/")) {
-		return remoteHead.slice("refs/remotes/origin/".length);
+		const name = remoteHead.slice("refs/remotes/origin/".length);
+		if (gitOk(["show-ref", "--verify", "--quiet", `refs/heads/${name}`], cwd)) {
+			return name;
+		}
+		if (gitOk(["show-ref", "--verify", "--quiet", remoteHead], cwd)) {
+			return `origin/${name}`;
+		}
 	}
 	if (gitOk(["show-ref", "--verify", "--quiet", "refs/heads/master"], cwd)) {
 		return "master";

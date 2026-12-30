@@ -10,11 +10,11 @@
 #
 # output fields:
 #   branch: current branch name
-#   main_branch: detected main/master branch name
+#   main_branch: detected main/master branch name, or origin/<name> when only the remote has it (git-only)
 #   is_main: true/false (whether current branch is main/master)
 #   has_uncommitted: true/false
 #   has_staged_only: true/false (changes are staged but nothing unstaged; git-only)
-#   suggested_ref: the ref to use (empty = uncommitted, HEAD~1, main branch name, or --all-files for no-commits git repos)
+#   suggested_ref: the ref to use (empty = uncommitted, HEAD~1, main_branch, or --all-files for no-commits git repos)
 #   use_staged: true/false (pass --staged when reviewing uncommitted changes; git-only)
 #   needs_ask: true/false (whether the skill should ask the user)
 
@@ -31,11 +31,17 @@ has_commits="true"
 detect_git() {
     branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "unknown")
 
-    # detect main branch name from remote HEAD, fallback to master/main check
+    # detect main branch name from remote HEAD, fallback to master/main check. a clone made
+    # with -b has no local copy of it, and a pruned remote HEAD names a branch that is gone.
     main_branch=""
-    local remote_head
+    local remote_head name=""
     if remote_head=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null); then
-        main_branch="${remote_head##refs/remotes/origin/}"
+        name="${remote_head##refs/remotes/origin/}"
+    fi
+    if [ -n "$name" ] && git show-ref --verify --quiet "refs/heads/$name" 2>/dev/null; then
+        main_branch="$name"
+    elif [ -n "$name" ] && git show-ref --verify --quiet "refs/remotes/origin/$name" 2>/dev/null; then
+        main_branch="origin/$name"
     elif git show-ref --verify --quiet refs/heads/master 2>/dev/null; then
         main_branch="master"
     elif git show-ref --verify --quiet refs/heads/main 2>/dev/null; then

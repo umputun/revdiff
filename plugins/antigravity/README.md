@@ -8,7 +8,7 @@ This directory contains the **Antigravity CLI** (`agy`) plugin for revdiff.
 - `assets/logo.png` — plugin logo
 - `skills/revdiff/SKILL.md` — diff review skill (same workflow as Claude Code and Codex plugins)
 - `skills/revdiff/scripts/` — detect-ref.sh, launch-revdiff.sh, read-latest-history.sh, agentdeck-window.sh
-- `skills/revdiff/references/` — config.md, examples.md, install.md, usage.md
+- `skills/revdiff/references/` — config.md, examples.md, install.md, recovery.md, usage.md
 
 ## Requirements
 
