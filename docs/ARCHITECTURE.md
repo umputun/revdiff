@@ -572,7 +572,7 @@ User presses 'a' on diff line
 ### Source Editor Flow
 
 ```
-User presses 'e' in diff pane
+User presses 'e' in the diff, tree or TOC pane
   → openSourceEditor()
       → sourceEditorTarget() chooses file path and optional worktree line
       → editor.Editor.SourceCommand(path, line) prepares the source-file command

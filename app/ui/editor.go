@@ -168,6 +168,10 @@ func (m Model) sourceEditorTarget() (sourceEditorTargetResult, error) {
 	if m.file.name == "" {
 		return sourceEditorTargetResult{}, errors.New("no file loaded")
 	}
+	// the tree cursor can be on a directory row, or on a file whose diff has not landed yet
+	if m.layout.focus == paneTree && m.file.mdTOC == nil && m.tree.SelectedFile() != m.file.name {
+		return sourceEditorTargetResult{}, errors.New("selected file is not displayed")
+	}
 	if m.tree.FileStatus(m.file.name) == diff.FileDeleted {
 		return sourceEditorTargetResult{}, errors.New("file was deleted")
 	}
