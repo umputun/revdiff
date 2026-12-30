@@ -15,7 +15,7 @@
 #   has_uncommitted: true/false
 #   has_staged_only: true/false (changes are staged but nothing unstaged; git-only)
 #   suggested_ref: the ref to use (empty = uncommitted, HEAD~1, main branch name, or --all-files for no-commits git repos)
-#   use_staged: true/false (pass --staged to revdiff; git-only)
+#   use_staged: true/false (pass --staged when reviewing uncommitted changes; git-only)
 #   needs_ask: true/false (whether the skill should ask the user)
 
 set -euo pipefail
