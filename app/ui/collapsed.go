@@ -127,6 +127,11 @@ func (m Model) maxRenderedContentWidth() int {
 // renderCollapsedAddLine renders an add line in collapsed mode with modify or add styling.
 // when search is active, matching lines use search highlight instead of add/modify styling.
 func (m Model) renderCollapsedAddLine(b *strings.Builder, idx int, dl diff.DiffLine, modified bool) {
+	isCursor := m.isCursorLine(idx)
+	if isCursor {
+		m.resolver = m.resolver.CursorLine()
+	}
+
 	lineContent, textContent, hasHighlight := m.prepareLineContent(idx, dl)
 	isSearchMatch := m.search.matchSet[idx]
 
@@ -143,8 +148,6 @@ func (m Model) renderCollapsedAddLine(b *strings.Builder, idx int, dl diff.DiffL
 		lineStyle = sm
 		lineHlStyle = sm.UnsetForeground()
 	}
-
-	isCursor := m.isCursorLine(idx)
 
 	numGutter, blGutter := m.lineGutters(dl)
 
@@ -282,6 +285,11 @@ func (m Model) deletePlaceholderVisualHeight(hunkStart int) int {
 // shows "⋯ N lines deleted" with remove styling so users know deletions exist and can expand with '.'.
 // when search is active, matching placeholders use search highlight instead of remove styling.
 func (m Model) renderDeletePlaceholder(b *strings.Builder, idx, hunkStart int) {
+	isCursor := m.isCursorLine(idx)
+	if isCursor {
+		m.resolver = m.resolver.CursorLine()
+	}
+
 	text := m.deletePlaceholderText(hunkStart)
 
 	lineStyle := m.resolver.Style(style.StyleKeyLineRemove)
@@ -295,8 +303,6 @@ func (m Model) renderDeletePlaceholder(b *strings.Builder, idx, hunkStart int) {
 		lineStyle = m.resolver.Style(style.StyleKeySearchMatch)
 		bgColor = m.resolver.Color(style.ColorKeySearchBg)
 	}
-
-	isCursor := m.isCursorLine(idx)
 
 	divider := diff.DiffLine{ChangeType: diff.ChangeDivider}
 	numGutter, blGutter := m.lineGutters(divider)

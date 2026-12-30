@@ -3,6 +3,7 @@ package ui
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -1902,6 +1903,78 @@ func TestModel_FocusMoveToDiffRedrawsCursor(t *testing.T) {
 			model := result.(Model)
 			require.Equal(t, paneDiff, model.layout.focus)
 			assert.Equal(t, model.renderDiff(), strings.Join(model.layout.viewport.lines, "\n"))
+		})
+	}
+}
+
+func TestModel_FocusMoveToTreeRemovesCursor(t *testing.T) {
+	lines := []diff.DiffLine{
+		{OldNum: 1, NewNum: 1, Content: "one", ChangeType: diff.ChangeContext},
+		{OldNum: 2, NewNum: 2, Content: "two", ChangeType: diff.ChangeContext},
+	}
+	setup := func(t *testing.T) Model {
+		m := loadFileIntoModel(t, []string{"a.go", "b.go"}, map[string][]diff.DiffLine{"a.go": lines, "b.go": lines})
+		m.layout.focus = paneDiff
+		m.layout.viewport.SetContent(m.renderDiff())
+		require.Contains(t, strings.Join(m.layout.viewport.lines, "\n"), "▶")
+		return m
+	}
+	tests := []struct {
+		name string
+		msg  tea.Msg
+	}{
+		{name: "tab", msg: tea.KeyMsg{Type: tea.KeyTab}},
+		{name: "focus tree key", msg: tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'h'}}},
+		{name: "click on a file", msg: leftPressAt(5, 1)},
+		{name: "click below the last file", msg: leftPressAt(5, 15)},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m := setup(t)
+			result, _ := m.Update(tc.msg)
+			model := result.(Model)
+			require.Equal(t, paneTree, model.layout.focus)
+			assert.NotContains(t, strings.Join(model.layout.viewport.lines, "\n"), "▶")
+		})
+	}
+
+	for _, tc := range tests[:3] {
+		t.Run(tc.name+" keeps a file-list notice", func(t *testing.T) {
+			m := setup(t)
+			result, _ := m.Update(filesLoadedMsg{seq: m.filesLoadSeq, err: errors.New("boom")})
+			m = result.(Model)
+			m.layout.focus = paneDiff
+			notice := slices.Clone(m.layout.viewport.lines)
+			require.Contains(t, notice[0], "boom")
+
+			result, _ = m.Update(tc.msg)
+			model := result.(Model)
+			require.Equal(t, paneTree, model.layout.focus)
+			assert.Equal(t, notice, model.layout.viewport.lines)
+		})
+	}
+}
+
+func TestModel_FocusMoveKeepsScrollPosition(t *testing.T) {
+	var lines []diff.DiffLine
+	for i := 1; i <= 60; i++ {
+		lines = append(lines, diff.DiffLine{OldNum: i, NewNum: i, Content: fmt.Sprintf("line %d", i), ChangeType: diff.ChangeContext})
+	}
+	for name, msg := range map[string]tea.Msg{"tab": tea.KeyMsg{Type: tea.KeyTab}, "click on the tree": leftPressAt(5, 1)} {
+		t.Run(name, func(t *testing.T) {
+			m := loadFileIntoModel(t, []string{"a.go", "b.go"}, map[string][]diff.DiffLine{"a.go": lines, "b.go": lines})
+			m.layout.focus = paneDiff
+			m.layout.viewport.SetContent(m.renderDiff())
+			result, _ := m.Update(wheelMsg(tea.MouseButtonWheelDown, 60, 5, false))
+			m = result.(Model)
+			offset := m.layout.viewport.YOffset
+			require.Positive(t, offset)
+
+			result, _ = m.Update(msg)
+			model := result.(Model)
+			require.Equal(t, paneTree, model.layout.focus)
+			assert.Equal(t, offset, model.layout.viewport.YOffset)
+			assert.NotContains(t, strings.Join(model.layout.viewport.lines, "\n"), "▶")
 		})
 	}
 }

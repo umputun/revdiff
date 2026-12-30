@@ -168,6 +168,10 @@ func (m Model) sourceEditorTarget() (sourceEditorTargetResult, error) {
 	if m.file.name == "" {
 		return sourceEditorTargetResult{}, errors.New("no file loaded")
 	}
+	// the tree cursor can be on a directory row, or on a file whose diff has not landed yet
+	if m.layout.focus == paneTree && m.tree.SelectedFile() != m.file.name {
+		return sourceEditorTargetResult{}, errors.New("selected file is not displayed")
+	}
 	if m.tree.FileStatus(m.file.name) == diff.FileDeleted {
 		return sourceEditorTargetResult{}, errors.New("file was deleted")
 	}
@@ -350,7 +354,8 @@ func (m Model) handleSourceEditorFinished(msg sourceEditorFinishedMsg) (tea.Mode
 	// Cross-file hunk navigation can advance the tree selection before the
 	// selected file load finishes. In that window, the editor returned for a
 	// stale displayed file, so leave the queued load in control.
-	if msg.fileName != m.tree.SelectedFile() {
+	// a directory row has no selected file but can leave another file loading
+	if next := cmp.Or(m.tree.SelectedFile(), m.file.requestedPath); next != "" && next != msg.fileName {
 		m.clearPendingJumps() // the editor session cancels the queued landing, not the load
 		return m, restoreMouseCmd
 	}

@@ -94,7 +94,7 @@ If the bash tool reports a timeout, use the same fallback as the revdiff skill:
      cat "$output_file"
    fi
    ```
-   The lookup only considers your own files and excludes files older than two hours, but a recent leftover or another review of yours live under one `$TMPDIR` (a diff review included, since it uses the same file prefix) can still be the newest match.
+   The lookup only considers your own files and excludes files older than two hours, but a recent leftover or another review of yours live under one `$TMPDIR` (a diff review included, since it uses the same file prefix) can still be the newest match. Process the file only when its annotation headings name the file the latest launch opened with `--only` (`$PLAN_FILE`, or the explanation file in Step 3.5; compare the base names) and you have not processed the same notes in an earlier round, since every round opens the same plan file. Otherwise go on to the next older one; the same `find` without `| head -1` lists them all. With no match, tell the user that no annotations were found.
 
 ### Step 3: Process Annotations
 
@@ -130,7 +130,7 @@ These are questions the user wants answered, not plan changes.
 2. If there are also plan-change directives, note them as pending
 3. Enter the **explanation loop**:
 
-   a. Write the explanation to a temp markdown file
+   a. Write the explanation to a temp markdown file with a unique name, created with `mktemp` as in Step 1
    b. Launch revdiff with `--only=<explanation-file>` via the launcher script
    c. If user quits without annotations -- explanation accepted, proceed to pending directives or Step 5
    d. If user annotates -- refine explanation, loop back to (b)

@@ -23,6 +23,10 @@ const (
 	ResetBg Color = "\033[49m"
 )
 
+// cursorLineBlend is how far change backgrounds move toward the text color on the cursor row.
+// it is small because the blend also takes contrast from syntax colors on the row being read.
+const cursorLineBlend = 0.1
+
 // AnsiFg returns an ANSI 24-bit foreground color escape for a #RRGGBB hex string.
 // returns empty string for invalid input.
 func AnsiFg(hex string) string { return ansiColor(hex, 38) }
@@ -81,6 +85,22 @@ func shiftLightness(hexColor string, amount float64) string {
 	l = math.Max(0, math.Min(1, l))
 	nr, ng, nb := hslToRGB(h, s, l)
 	return fmt.Sprintf("#%02x%02x%02x", nr, ng, nb)
+}
+
+// blend moves bg toward fg by ratio (0-1). returns bg unchanged if either color is unparseable.
+func blend(bg, fg string, ratio float64) string {
+	r1, g1, b1, ok := parseHexRGB(bg)
+	if !ok {
+		return bg
+	}
+	r2, g2, b2, ok := parseHexRGB(fg)
+	if !ok {
+		return bg
+	}
+	mix := func(from, to uint8) uint8 {
+		return uint8(math.Round(float64(from) + (float64(to)-float64(from))*ratio))
+	}
+	return fmt.Sprintf("#%02x%02x%02x", mix(r1, r2), mix(g1, g2), mix(b1, b2))
 }
 
 // parseHexRGB parses "#RRGGBB" into 0-255 components.

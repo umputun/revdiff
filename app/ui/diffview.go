@@ -423,11 +423,14 @@ func (m Model) renderFileAnnotationHeader(b *strings.Builder, fileComment string
 // renderDiffLine writes a single styled diff line (with cursor highlight) to the builder.
 // when wrap mode is active, long lines are broken at word boundaries with ↪ continuation markers.
 func (m Model) renderDiffLine(b *strings.Builder, idx int, dl diff.DiffLine) {
+	isCursor := m.isCursorLine(idx)
+	if isCursor {
+		m.resolver = m.resolver.CursorLine()
+	}
+
 	lineContent, textContent, hasHighlight := m.prepareLineContent(idx, dl)
 	textContent = m.applyIntraLineHighlight(idx, dl.ChangeType, textContent)
 	isSearchMatch := m.search.matchSet[idx]
-
-	isCursor := m.isCursorLine(idx)
 
 	// wrap mode: break long lines at word boundaries (dividers are short, skip them)
 	if m.modes.wrap && dl.ChangeType != diff.ChangeDivider {
@@ -715,8 +718,8 @@ func (m Model) wrapPrefixForHighlight(prefix string, fg style.Color, hasHighligh
 // helpers stay separate because scrollIndicatorANSI also handles split bg semantics
 // (line-bg space + DiffBg glyph) that the wrap marker does not need (the wrap
 // marker is gutter-only chrome, never overlaid on content). An empty bg here
-// falls back to DiffPaneBg so context rows (which have no LineBg) still match
-// the surrounding pane.
+// falls back to DiffPaneBg so context rows (which have no LineBg unless they are
+// a tinted cursor line) still match the surrounding pane.
 //
 // searchMatch toggles the no-colors behavior: when true and --no-colors is on,
 // the marker emits a reverse-video wrap to match the SearchMatch lipgloss style
@@ -763,7 +766,7 @@ func (m Model) styledWrapMarker(bg style.Color, searchMatch bool, hang string) s
 // highlightSearchMatches wraps each occurrence of the search term in the visible text
 // with ANSI background color sequence (preserving syntax foreground within matches).
 // works with both plain text and ANSI-coded content by stripping ANSI to find match positions.
-// changeType is used to restore the correct line background after each match (add/remove bg)
+// changeType is used to restore the correct line background after each match
 // instead of resetting to terminal default, which would break word-diff and line bg overlays.
 func (m Model) highlightSearchMatches(s string, changeType diff.ChangeType) string {
 	if m.search.term == "" {
@@ -795,7 +798,7 @@ func (m Model) highlightSearchMatches(s string, changeType diff.ChangeType) stri
 	}
 
 	// background-only highlight preserves syntax foreground colors within matches.
-	// restore to line bg (add/remove) after each match instead of terminal default (\033[49m]),
+	// restore to line bg after each match instead of terminal default (\033[49m]),
 	// so word-diff and line bg overlays are not broken by search highlights.
 	searchBg := m.resolver.Color(style.ColorKeySearchBg)
 	hlOn := string(searchBg)

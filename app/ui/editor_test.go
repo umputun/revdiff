@@ -823,6 +823,44 @@ func TestHandleSourceEditorFinished_SkipsReloadWhenTreeSelectionChanged(t *testi
 	assert.Nil(t, model.nav.pendingHunkJump)
 }
 
+// guards against the edited file keeping its old diff when a directory row is selected.
+func TestHandleSourceEditorFinished_DirectoryRowSelected(t *testing.T) {
+	setup := func(t *testing.T) Model {
+		t.Helper()
+		files := []string{"pkg/a.go", "pkg/b.go"}
+		m := testModel(files, nil)
+		m.tree = testNewFileTree(files)
+		m.file.name = "pkg/a.go"
+		return m
+	}
+	selectDir := func(t *testing.T, m Model) {
+		t.Helper()
+		require.True(t, m.tree.SelectByVisibleRow(0))
+		require.Empty(t, m.tree.SelectedFile())
+	}
+	msg := sourceEditorFinishedMsg{fileName: "pkg/a.go", reloadAfterCleanExit: true}
+
+	t.Run("reloads the displayed file", func(t *testing.T) {
+		m := setup(t)
+		selectDir(t, m)
+		result, cmd := m.handleSourceEditorFinished(msg)
+		require.NotNil(t, cmd)
+		assert.Equal(t, "pkg/a.go", result.(Model).file.requestedPath)
+	})
+
+	t.Run("keeps the pending load of another file", func(t *testing.T) {
+		m := setup(t)
+		require.NotNil(t, m.requestFileDiff("pkg/b.go"))
+		selectDir(t, m)
+		beforeSeq := m.file.loadSeq
+		result, cmd := m.handleSourceEditorFinished(msg)
+		model := result.(Model)
+		assert.Nil(t, cmd)
+		assert.Equal(t, beforeSeq, model.file.loadSeq)
+		assert.Equal(t, "pkg/b.go", model.file.requestedPath)
+	})
+}
+
 func TestHandleDiffAction_OpenFileInEditor(t *testing.T) {
 	workDir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(workDir, "a.go"), []byte("one\ntwo\n"), 0o600))
@@ -865,6 +903,137 @@ func TestHandleDiffAction_OpenFileInEditorNoopKeepsHint(t *testing.T) {
 	assert.Nil(t, cmd)
 	assert.Empty(t, fake.SourceCommandCalls())
 	assert.Equal(t, "Editor unavailable: source editor disabled", model.editorState.hint)
+}
+
+func TestModel_OpenFileInEditorFromTree(t *testing.T) {
+	setup := func(t *testing.T) (Model, *mocks.ExternalEditorMock, string) {
+		t.Helper()
+		workDir := t.TempDir()
+		require.NoError(t, os.Mkdir(filepath.Join(workDir, "pkg"), 0o750))
+		lines := []diff.DiffLine{
+			{OldNum: 1, NewNum: 1, Content: "one", ChangeType: diff.ChangeContext},
+			{NewNum: 2, Content: "two", ChangeType: diff.ChangeAdd},
+		}
+		files := []string{"pkg/a.go", "pkg/b.go"}
+		for _, f := range files {
+			require.NoError(t, os.WriteFile(filepath.Join(workDir, f), []byte("one\ntwo\n"), 0o600))
+		}
+		m := testModel(files, map[string][]diff.DiffLine{"pkg/a.go": lines, "pkg/b.go": lines})
+		enableSourceEditor(&m, workDir, true)
+		m.tree = testNewFileTree(files)
+		m.layout.focus = paneTree
+		m.file.name = "pkg/a.go"
+		m.file.lines = lines
+		m.nav.diffCursor = 1
+		fake := mockSourceEditor(nil)
+		m.editor = fake
+		return m, fake, workDir
+	}
+	press := func(m Model, r rune) (Model, tea.Cmd) {
+		result, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		return result.(Model), cmd
+	}
+
+	t.Run("opens the selected file at the diff cursor line", func(t *testing.T) {
+		m, fake, workDir := setup(t)
+		m, cmd := press(m, 'e')
+		require.NotNil(t, cmd)
+		require.Len(t, fake.SourceCommandCalls(), 1)
+		assert.Equal(t, filepath.Join(workDir, "pkg", "a.go"), fake.SourceCommandCalls()[0].Path)
+		assert.Equal(t, 2, fake.SourceCommandCalls()[0].Line)
+		assert.Equal(t, paneTree, m.layout.focus)
+	})
+
+	t.Run("refuses a file with line annotations", func(t *testing.T) {
+		m, fake, _ := setup(t)
+		m.store.Add(annotation.Annotation{File: "pkg/a.go", Line: 1, Type: " ", Comment: "line note"})
+		m, cmd := press(m, 'e')
+		assert.Nil(t, cmd)
+		assert.Empty(t, fake.SourceCommandCalls())
+		assert.Equal(t, "Editor unavailable: file has line annotations", m.editorState.hint)
+	})
+
+	t.Run("refuses while the selected file is loading and opens it after", func(t *testing.T) {
+		m, fake, workDir := setup(t)
+		m, loadCmd := press(m, 'j')
+		require.NotNil(t, loadCmd)
+		require.Equal(t, "pkg/b.go", m.tree.SelectedFile())
+		seq := m.file.loadSeq
+
+		m, cmd := press(m, 'e')
+		assert.Nil(t, cmd)
+		assert.Empty(t, fake.SourceCommandCalls())
+		assert.Equal(t, "Editor unavailable: selected file is not displayed", m.editorState.hint)
+		assert.Equal(t, seq, m.file.loadSeq, "the load in flight must survive the refused key")
+
+		result, _ := m.Update(loadCmd())
+		_, cmd = press(result.(Model), 'e')
+		require.NotNil(t, cmd)
+		require.Len(t, fake.SourceCommandCalls(), 1)
+		assert.Equal(t, filepath.Join(workDir, "pkg", "b.go"), fake.SourceCommandCalls()[0].Path)
+	})
+
+	t.Run("refuses the old markdown file after a reload lists other files", func(t *testing.T) {
+		m, fake, _ := setup(t)
+		m.file.name = "doc.md"
+		m.file.singleFile = true
+		m.file.mdTOC = sidepane.ParseTOC([]diff.DiffLine{{NewNum: 1, Content: "# head", ChangeType: diff.ChangeContext}}, "doc.md")
+		require.NotNil(t, m.file.mdTOC)
+		m.layout.treeWidth = 20
+		result, _ := m.Update(filesLoadedMsg{entries: []diff.FileEntry{{Path: "pkg/a.go"}, {Path: "pkg/b.go"}}})
+		m = result.(Model)
+		require.Equal(t, paneTree, m.layout.focus)
+		m, cmd := press(m, 'e')
+		assert.Nil(t, cmd)
+		assert.Empty(t, fake.SourceCommandCalls())
+		assert.Equal(t, "Editor unavailable: selected file is not displayed", m.editorState.hint)
+	})
+
+	t.Run("refuses on a directory row", func(t *testing.T) {
+		m, fake, _ := setup(t)
+		require.True(t, m.tree.SelectByVisibleRow(0))
+		require.Empty(t, m.tree.SelectedFile())
+		m, cmd := press(m, 'e')
+		assert.Nil(t, cmd)
+		assert.Empty(t, fake.SourceCommandCalls())
+		assert.Equal(t, "Editor unavailable: selected file is not displayed", m.editorState.hint)
+	})
+}
+
+func TestModel_OpenFileInEditorFromTOC(t *testing.T) {
+	workDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(workDir, "doc.md"), []byte("# head\ntext\nmore\n"), 0o600))
+	lines := []diff.DiffLine{
+		{OldNum: 1, NewNum: 1, Content: "# head", ChangeType: diff.ChangeContext},
+		{OldNum: 2, NewNum: 2, Content: "text", ChangeType: diff.ChangeContext},
+		{OldNum: 3, NewNum: 3, Content: "more", ChangeType: diff.ChangeContext},
+	}
+	diffs := map[string][]diff.DiffLine{"doc.md": lines}
+	m := testModel([]string{"doc.md"}, diffs)
+	enableSourceEditor(&m, workDir, true)
+	m.tree = testNewFileTree([]string{"doc.md"})
+	m.file.singleFile = true
+	fake := mockSourceEditor(nil)
+	m.editor = fake
+	result, _ := m.Update(m.loadFileDiff("doc.md")())
+	m = result.(Model)
+	require.NotNil(t, m.file.mdTOC)
+	m.layout.focus = paneTree
+	m.nav.diffCursor = 2
+
+	result, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("e")})
+	require.NotNil(t, cmd)
+	require.Len(t, fake.SourceCommandCalls(), 1)
+	assert.Equal(t, filepath.Join(workDir, "doc.md"), fake.SourceCommandCalls()[0].Path)
+	assert.Equal(t, 3, fake.SourceCommandCalls()[0].Line)
+
+	diffs["doc.md"] = lines[1:]
+	result, reloadCmd := result.(Model).Update(sourceEditorFinishedMsg{fileName: "doc.md", reloadAfterCleanExit: true})
+	require.NotNil(t, reloadCmd)
+	result, _ = result.(Model).Update(reloadCmd())
+	m = result.(Model)
+	require.Nil(t, m.file.mdTOC)
+	assert.Equal(t, paneDiff, m.layout.focus, "focus must leave the TOC pane once the edit removed it")
 }
 
 func TestModel_EditorFinishedReenablesMouseTracking(t *testing.T) {

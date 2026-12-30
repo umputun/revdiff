@@ -525,7 +525,7 @@ revdiff --dump-theme > ~/.config/revdiff/themes/my-custom
 **Creating custom themes** — two approaches:
 
 1. **From current colors:** customize individual colors in your config file or via `--color-*` flags, then dump the resolved result as a theme: `revdiff --dump-theme > ~/.config/revdiff/themes/my-custom`
-2. **From scratch:** copy a bundled theme and edit it directly — each file defines all 23 color keys plus `chroma-style` in INI format:
+2. **From scratch:** copy a bundled theme under a new name and edit it. A theme requires `chroma-style` and 16 color keys; eight more colors are optional:
 
 ```ini
 # name: my-custom
@@ -533,7 +533,7 @@ revdiff --dump-theme > ~/.config/revdiff/themes/my-custom
 chroma-style = dracula
 color-accent = #bd93f9
 color-border = #6272a4
-...all 23 color keys...
+...remaining colors...
 ```
 
 Set a default theme in the config file:
@@ -554,7 +554,9 @@ auto-theme-light = catppuccin-latte
 
 **Contributing themes** — community themes live in the `themes/gallery/` directory. See [themes/README.md](themes/README.md) for the contribution guide, format requirements, and validation instructions.
 
-**Precedence:** When `--theme` is set, it takes over completely — all 23 color fields and chroma-style are overwritten by the theme, ignoring any `--color-*` flags or env vars. Without `--theme`: built-in defaults → config file → env vars → CLI flags. `--theme` + `--no-colors` prints a warning and applies the theme.
+**Precedence:** When `--theme` is set, it takes over completely — all 24 color fields and chroma-style are overwritten by the theme, ignoring any `--color-*` flags or env vars. Without `--theme`: built-in defaults → config file → env vars → CLI flags. `--theme` + `--no-colors` prints a warning and applies the theme.
+
+**Cursor line:** set `color-cursor-line-bg` to highlight the code area of the line under the diff cursor, on every wrapped row. Unchanged lines get this color; added, removed and modified lines keep their own color, moved slightly toward the text color. With a theme selected, set it in the theme file. If the theme omits it, the highlight is off even if you set it in the config, the environment or on the command line.
 
 <details>
 <summary>Color customization flags (click to expand)</summary>
@@ -572,6 +574,7 @@ All color options accept hex values (`#rrggbb`) and have corresponding `REVDIFF_
 | `--color-annotation` | Annotation text and markers | `#ffd700` |
 | `--color-cursor-fg` | Cursor indicator color | `#bbbb44` |
 | `--color-cursor-bg` | Cursor indicator background | terminal default |
+| `--color-cursor-line-bg` | Cursor line background, also lightens or darkens changed lines under the cursor | not set, only the indicator marks the line |
 | `--color-add-fg` | Added line text | `#87d787` |
 | `--color-add-bg` | Added line background | `#123800` |
 | `--color-remove-fg` | Removed line text | `#ff8787` |
@@ -836,7 +839,7 @@ The file picker lists paths currently visible in the sidebar, so annotated-only 
 
 While the annotation input is active, press `Ctrl+E` (or whatever key is bound to `open_editor`) to hand off the current text to an external editor for multi-line comments. Editor resolution: `$EDITOR` → `$VISUAL` → `vi`. Values with arguments work (e.g. `EDITOR="code --wait"`). On editor save and quit, the full file contents (including newlines) become the annotation. Quitting the editor with an empty file cancels the annotation and preserves any previously stored note on that line. Multi-line annotations are rendered line-by-line in the diff view, shown flattened in the annotation list popup (`@`), and emitted with embedded newlines in the structured output.
 
-Press `e` in the diff pane to open the focused file in `$EDITOR` (`open_file_in_editor` — rebindable) when revdiff has a stable source path. Editor resolution is the same `$EDITOR` → `$VISUAL` → `vi` chain. Known editors receive either `$EDITOR +N path` or `$EDITOR --goto path:N` as appropriate; unknown editors receive only the file path. File lines are resolved on a best-effort basis. For working tree changes and single-ref reviews (e.g. `revdiff HEAD~1`, which compare against the working tree), a clean editor exit reloads the displayed file, and files with line annotations cannot be opened for editing because edits can orphan those annotations. For `--staged` or two refs, a clean editor exit returns to revdiff without reloading the displayed diff. In compare mode, `e` opens the `--compare-new` side. Diffs read with `--stdin` do not support opening files. Unsupported rows or files and editor errors show a status hint instead of launching an editor or changing the diff.
+Press `e` in the diff, tree or TOC pane to open the focused file in `$EDITOR` (`open_file_in_editor` — rebindable) when revdiff has a stable source path. Editor resolution is the same `$EDITOR` → `$VISUAL` → `vi` chain. Known editors receive either `$EDITOR +N path` or `$EDITOR --goto path:N` as appropriate; unknown editors receive only the file path. File lines are resolved on a best-effort basis. For working tree changes and single-ref reviews (e.g. `revdiff HEAD~1`, which compare against the working tree), a clean editor exit reloads the displayed file, and files with line annotations cannot be opened for editing because edits can orphan those annotations. For `--staged` or two refs, a clean editor exit returns to revdiff without reloading the displayed diff. In compare mode, `e` opens the `--compare-new` side. Diffs read with `--stdin` do not support opening files. Unsupported rows or files and editor errors show a status hint instead of launching an editor or changing the diff.
 
 Press `O` to export the current annotations without exiting (`flush_output`, rebindable). Configure `--output`, `--post-flush-command`, or both. With `--output`, each flush atomically overwrites the file with the full current annotation set (a snapshot, not an append log). Once a flush has written the file, quitting with `q` after deleting every annotation or dropping them with `R` writes an empty file, so it does not keep notes that no longer exist; `Q` leaves it untouched. With `--post-flush-command`, the same snapshot is sent to the command on stdin. If neither is configured, or if there are no annotations, revdiff shows a status hint and does nothing.
 

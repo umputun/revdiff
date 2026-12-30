@@ -631,6 +631,7 @@ func (m Model) handleFileLoaded(msg fileLoadedMsg) (tea.Model, tea.Cmd) {
 		m.layout.treeWidth = max(minTreeWidth, m.layout.width*m.cfg.treeWidthRatio/10)
 		m.layout.viewport.Width = m.layout.width - m.layout.treeWidth - 4
 	case m.file.singleFile || m.layout.treeHidden:
+		m.layout.focus = paneDiff // a reload can drop the TOC that had focus
 		m.layout.treeWidth = 0
 		m.layout.viewport.Width = m.layout.width - 2
 	}

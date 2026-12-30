@@ -44,7 +44,7 @@ TUI for reviewing diffs, files, and documents with inline annotations, built wit
 - `no-ini:"true"` tag excludes fields from config file (used for --config, --dump-config, --dump-theme, --list-themes, --init-themes, --version)
 - Themes dir: `~/.config/revdiff/themes/` with 8 bundled themes, auto-created on first run
 - `--theme NAME` loads theme; `--dump-theme` exports resolved colors; `--list-themes` lists available; `--init-themes` re-creates bundled
-- Theme precedence: `--theme` overwrites all 23 color fields + chroma-style, ignoring `--color-*` flags or env vars
+- Theme precedence: `--theme` overwrites all 24 color fields + chroma-style, ignoring `--color-*` flags or env vars
 - Theme values applied via `applyTheme()` in `themes.go` which overwrites `opts.Colors.*` after `parseArgs()`. `colorFieldPtrs(opts)` is the single source of truth for color key → struct field mapping — adding a new color requires changes in `theme.go` colorKeys + options struct + `colorFieldPtrs()` in `themes.go`
 - Theme ownership split: `app/theme.Catalog` owns discovery/loading, `app/ui.ThemeCatalog` interface consumed by UI, `app/revdiff/themes.go` wires adapter composing catalog + config persistence
 - `ini-name` tags ensure config keys match CLI long flag names
@@ -92,7 +92,7 @@ TUI for reviewing diffs, files, and documents with inline annotations, built wit
 - Keep Claude's default-discovered `PreToolUse/ExitPlanMode` config in `hooks/hooks.json`; the Codex manifest explicitly points its opt-in `Stop` hook at `hooks/codex-hooks.json`
 - Script path resolution in SKILL.md derives the installed plugin root from the skill's absolute catalogue path; marketplace installs live under Codex's plugin cache, not `~/.codex/skills/`
 - Scripts are copies from `.claude-plugin/skills/revdiff/scripts/`, not symlinks — each has a source comment at top
-- `detect-ref.sh` dispatches by VCS (`detect_git` / `detect_hg` / `detect_jj`) via `command -v` probes (jj → git → hg, matching `DetectVCS` precedence); git path stays byte-identical to the pre-refactor output. `read-latest-history.sh` uses the same VCS probe order for repo-root resolution.
+- `detect-ref.sh` dispatches by VCS (`detect_git` / `detect_hg` / `detect_jj`) via `command -v` probes (jj → git → hg, matching `DetectVCS` precedence). `read-latest-history.sh` uses the same VCS probe order for repo-root resolution.
 - Codex automatic plan review runs only in Plan mode: `permission_mode=plan`, or the transcript's `task_started` event for the event's `turn_id` carrying `collaboration_mode_kind=plan` (Codex fills `permission_mode` from the approval policy, so the transcript is the real signal; an unconfirmable mode skips silently). It prefers a complete plan in `last_assistant_message`, and falls back whenever that field has no complete block to the last assistant message for the exact transcript/session/turn; manual `/revdiff-plan` remains the best-effort rollout fallback
 - **Testing locally**: installs are copies from a marketplace, so point Codex at this checkout: `codex plugin marketplace remove revdiff` (Codex refuses a second source under the same name, so the GitHub-added marketplace must go first), `codex plugin marketplace add /absolute/path/to/checkout`, then `codex plugin add revdiff@revdiff`. After editing a skill or script, `codex plugin remove revdiff@revdiff`, `codex plugin add revdiff@revdiff` again, and start a new session.
 

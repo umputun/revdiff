@@ -1088,10 +1088,8 @@ func (m *Model) applyDiffMovement(action keymap.Action) bool {
 // When markdown TOC is active, routes to TOC navigation so chord-resolved and
 // keymap-resolved actions reach the TOC without re-resolving from the raw key.
 func (m Model) handleTreeAction(action keymap.Action) (tea.Model, tea.Cmd) {
-	// the scroll_diff_* actions scroll the diff pane while the tree (or TOC) keeps
-	// focus. Handled before the mdTOC dispatch and returned early so the
-	// tree-navigation tail (EnsureVisible, loadSelectedIfChanged) does not run —
-	// the tree selection is unchanged.
+	// actions on the displayed file return before tree and TOC navigation, which would reload
+	// the selection or jump the diff to a heading
 	switch action {
 	case keymap.ActionScrollDiffDown:
 		m.scrollDiffViewportLine(wheelStep)
@@ -1111,6 +1109,9 @@ func (m Model) handleTreeAction(action keymap.Action) (tea.Model, tea.Cmd) {
 	case keymap.ActionScrollDiffHalfPageUp:
 		m.scrollDiffViewportLine(-m.halfPageRows())
 		return m, nil
+	case keymap.ActionOpenFileInEditor:
+		cmd := m.openSourceEditor()
+		return m, cmd
 	default: // all other actions fall through to tree/TOC navigation below
 	}
 

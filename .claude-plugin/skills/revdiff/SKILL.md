@@ -40,6 +40,8 @@ The script resolves the history dir from `$REVDIFF_HISTORY_DIR` (default `~/.con
 
 The history file is also the recovery path when a review is cut short by a lost connection: on signal termination (a SIGHUP from a dropped SSH/tmux client, or a SIGTERM) revdiff saves the current annotations to history — never the `-o` output — so `read-latest-history.sh` still recovers them.
 
+The script never finds a `--stdin` review: revdiff saves those in the `stdin` subdirectory of the history dir, with the header `path: stdin`. To recover one, go through the `.md` files there with this header, newest first. Skip those saved before this review was launched and those with no annotation on a file from the reviewed diff, as far as you know either. Reviews from other sessions land in the same place and nothing in the file tells them apart, so show the user the entry's time and annotations and process them only after the user confirms they belong to this review. If they belong to another review, go on to the next entry.
+
 ## Opening an In-Session Review
 
 When the user asks to open an in-session review in revdiff (the conversation already contains review comments produced earlier in the session), write those comments to a temp file (e.g. `/tmp/revdiff-review-XXXXXX.md`) using the format documented in `references/usage.md` ("Output Format" section), then run the normal launcher flow (Step 1 ref detection, Step 2 invocation) with `--annotations=<temp-path>` appended. Step 3 onward handles the curated annotations as usual.
@@ -92,10 +94,11 @@ Hand the diff to the launcher as a file with `--stdin-file=PATH`, a launcher opt
 **File review mode**: If `$ARGUMENTS` is a single token that points at a file on disk (e.g., `docs/plans/feature.md`, `/tmp/notes.txt`, `README.md`, `main.go`, `file.blah`), treat it as file review:
 - Decide with `test -f "$ARGUMENTS"` — if the file exists, it's file review mode
 - Also treat as file review if the token starts with `/` or `./`, or contains `/` and has a file extension (e.g., `src/app.go`), even when the file is not yet reachable from the current directory
+- Exception: a token that does not start with `/` or `./`, is not on disk, and resolves as a ref in the repository's VCS (`jj log -r`, else `git rev-parse --verify` or `hg log -r`), such as the branch `release/v1.2.3`, is a ref. So is a `..` or `...` range
 - Skip ref detection entirely
 - Go directly to Step 2 with `--only=<filepath>` (no ref argument)
 - Works both inside and outside a VCS repo — revdiff reads the file from disk as context-only
-- Ambiguous token (e.g., `main` — both a branch name and a potential filename without extension) → prefer ref mode; ask the user only if neither `test -f` nor `git rev-parse --verify` resolves
+- Ambiguous token (e.g., `main` — both a branch name and a potential filename without extension) → prefer ref mode; ask the user only if neither `test -f` nor that ref check resolves
 
 **Ref mode**: If `$ARGUMENTS` contains explicit ref(s) (e.g., `HEAD~1`, `main`, or `main feature` for two-ref diff), use as-is.
 
@@ -108,12 +111,14 @@ ${CLAUDE_SKILL_DIR}/scripts/detect-ref.sh
 The script outputs structured fields:
 - `branch`, `main_branch`, `is_main`, `has_uncommitted`, `has_staged_only`
 - `suggested_ref` — the ref to pass to revdiff (empty = uncommitted changes)
-- `use_staged` — if `true`, pass `--staged` to the launcher (staged-only changes detected)
+- `use_staged` — `true` when all changes are staged and nothing is unstaged
 - `needs_ask` — if `true`, ask the user before proceeding
 
-**When `use_staged: true`**, pass `--staged` to the launcher. This means all changes are in the index (staged) with nothing unstaged — without `--staged`, revdiff would show an empty diff.
+**When `use_staged: true`**, pass `--staged` for a review of uncommitted changes with no ref — without `--staged`, revdiff would show an empty diff. Leave it out of a branch comparison: that diff already includes the staged changes, and with `--staged` it would miss edits made later without staging them.
 
-**When `needs_ask: true`** (on a feature branch with uncommitted changes), use AskUserQuestion:
+**When `needs_ask: true` and `main_branch` is empty**, leave out the branch comparison: offer uncommitted changes when `has_uncommitted` is true, or ask for a ref or a file. `--staged` goes only with the uncommitted choice.
+
+**Otherwise, when `needs_ask: true`** (on a feature branch with uncommitted changes), use AskUserQuestion:
 - **"Uncommitted only"** — pass no ref (review just working changes)
 - **"Branch vs {main_branch}"** — pass main_branch as ref (full branch diff including uncommitted)
 
@@ -132,6 +137,8 @@ When you are launching revdiff for the user (e.g., right after a refactor or ana
 Pass `--word-diff` when the change is mostly small edits inside existing lines (renames, signature or argument changes, refactors that rewrite part of a line), so the changed words are highlighted within each paired add/remove line. Skip it when the change mostly adds or removes whole blocks. The `W` key toggles the same highlighting during the review.
 
 Pass `--wrap --wrap-hang` when the user asks for wrapped markdown lists, task items and quotes to line up under their own text. The hang applies to markdown files only; `w` still toggles wrap during the review.
+
+Pass `--color-cursor-line-bg=#rrggbb` only when the user asks to highlight the whole cursor line in a specific color. It has no effect with a theme selected; the color then goes in the theme file.
 
 **When the review target is a repository other than the current working directory** (the change spans several repos, or the user names a repo path), launch once per repository and pass `--dir=<abs-path>` to the launcher. `<abs-path>` must be absolute: the shell does not expand `~` after `--dir=`. Run the Step 1 ref detection from inside that directory: `(cd <abs-path> && ${CLAUDE_SKILL_DIR}/scripts/detect-ref.sh)`. Relative paths in the other arguments (e.g. `--only`) resolve from `<abs-path>`, and the returned annotation paths are relative to that repository.
 
@@ -190,13 +197,14 @@ The bundled launcher sets `REVDIFF_EXIT_CODE_ON_ANNOTATIONS`; exit `10` means an
      cat "$output_file"
    fi
    ```
-4. If the output file has content, process it as annotations below. If it is empty or missing, fall back to the durable review history, which survives even when the launcher's cleanup removed the temp file: run `"${CLAUDE_SKILL_DIR}/scripts/read-latest-history.sh"` and process the annotations from its `## Annotations` section (see "Using Existing Review History"). The script looks up the repository it runs in, so after a `--dir` launch run it inside that directory: `(cd <abs-path> && "${CLAUDE_SKILL_DIR}/scripts/read-latest-history.sh")`. Only if both are empty did the user quit without annotating.
+4. The file may belong to another review: two reviews can be open under one `$TMPDIR`, and both can annotate the same file name. Skip it when it is empty, was saved before the latest launch of this review, or has no annotation on a file that launch opened (a file from the reviewed diff, or the explanation file in Step 3.5), as far as you know either. For raw text shown with `--stdin`, match the name supplied with `--stdin-name`, which defaults to `scratch-buffer`. Otherwise show the user its time and annotations, and process them as described below only after the user confirms they belong to this review. When a file is skipped or rejected, go on to the next older one; the same `find` without `| head -1` lists them all.
+5. If no output file is left, fall back to the durable review history, which survives even when the launcher's cleanup removed the temp file: run `"${CLAUDE_SKILL_DIR}/scripts/read-latest-history.sh"` and take the annotations from its `## Annotations` section (see "Using Existing Review History"). Check that entry and ask the user the same way as in step 4. The script prints only the newest entry of this checkout: when it is skipped or rejected, go through the older `.md` files in the same history subdirectory whose `path:` header names this checkout. The script looks up the repository it runs in, so after a `--dir` launch run it inside that directory: `(cd <abs-path> && "${CLAUDE_SKILL_DIR}/scripts/read-latest-history.sh")`. After a `--stdin` review, look in the `stdin` history subdirectory instead of running the script (same section). If neither has annotations the user confirms, tell the user that none were found.
 
 Under Herdr.app a hidden overlay is still open: reopen `revdiff-…` from the Agents list.
 
-Both reads return complete content: revdiff writes the output file atomically on exit, and the history entry is complete before the process exits. That guarantees no partial read, not that the file belongs to this review. The lookup only considers your own files and excludes files older than two hours, but a recent leftover or a second review of yours live under one `$TMPDIR` can still be the newest match.
+Both reads return complete content: revdiff writes the output file atomically on exit, and the history entry is complete before the process exits. That guarantees no partial read, not that the file belongs to this review. The lookup only considers your own files and excludes files older than two hours, but a recent leftover or a second review of yours live under one `$TMPDIR` can still be the newest match, which is why step 4 checks every file.
 
-A reviewer may also keep revdiff open on purpose and press `O` to flush the current annotations to the same output file mid-session, without quitting. The flush uses the same atomic write, so the fallback read above still returns a complete file. When the user says something like "I flushed my notes, go ahead" while the overlay is still open, read the most recent output file exactly as in the timeout fallback and process the annotations; do NOT relaunch revdiff. After you finish the code changes, the reviewer reloads with `R` and continues in the same session. No launcher flags change for this — the launcher already passes an output file, and `O` reuses it.
+A reviewer may also keep revdiff open on purpose and press `O` to flush the current annotations to the same output file mid-session, without quitting. The flush uses the same atomic write, so the fallback read above still returns a complete file. When the user says something like "I flushed my notes, go ahead" while the overlay is still open, read the most recent output file as in steps 3 and 4 of the timeout fallback, the user's confirmation included, and process the annotations; do NOT relaunch revdiff. If no output file is confirmed, say so and stop there: the history holds nothing from a review that is still open. After you finish the code changes, the reviewer reloads with `R` and continues in the same session. A `--stdin` review cannot reload: if the reviewer wants to see the edits, launch a new review with a fresh diff after they quit. No launcher flags change for this — the launcher already passes an output file, and `O` reuses it.
 
 If the script produces output, the user made annotations. The output format is:
 

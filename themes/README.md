@@ -44,7 +44,7 @@ color-search-bg = #f1fa8c
 
 ### Color Keys
 
-Gallery themes must include all required color keys. Optional keys are `color-cursor-bg`, `color-tree-bg`, `color-diff-bg`, `color-word-add-bg`, and `color-word-remove-bg`. Colors must be 6-digit hex (`#RRGGBB`).
+Gallery themes must include all required color keys. Optional keys are `color-cursor-bg`, `color-cursor-line-bg`, `color-tree-bg`, `color-diff-bg`, `color-word-add-bg`, `color-word-remove-bg`, `color-status-fg`, and `color-status-bg`. Colors must be 6-digit hex (`#RRGGBB`).
 
 | Key | Controls |
 |-----|----------|
@@ -57,6 +57,7 @@ Gallery themes must include all required color keys. Optional keys are `color-cu
 | `color-annotation` | Annotation text and markers |
 | `color-cursor-fg` | Diff cursor indicator color |
 | `color-cursor-bg` | Diff cursor background |
+| `color-cursor-line-bg` | Whole cursor line background (optional, turns the highlight on for everyone using the theme) |
 | `color-add-fg` | Added line text |
 | `color-add-bg` | Added line background |
 | `color-remove-fg` | Removed line text |
@@ -110,7 +111,7 @@ revdiff --theme my-theme
 - [ ] Filename matches `# name:` in the file
 - [ ] `# author:` is set
 - [ ] `# bundled: true` is NOT set
-- [ ] All 18 required color keys present with valid `#RRGGBB` values (5 optional: `color-cursor-bg`, `color-tree-bg`, `color-diff-bg`, `color-word-add-bg`, `color-word-remove-bg`)
+- [ ] All 16 required color keys present with valid `#RRGGBB` values (8 optional: `color-cursor-bg`, `color-cursor-line-bg`, `color-tree-bg`, `color-diff-bg`, `color-word-add-bg`, `color-word-remove-bg`, `color-status-fg`, `color-status-bg`)
 - [ ] `chroma-style` is set to a built-in chroma style name, not a custom one from `~/.config/revdiff/styles/`
 - [ ] `make validate-themes` passes
 

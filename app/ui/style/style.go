@@ -1,5 +1,7 @@
 package style
 
+import "cmp"
+
 // Colors holds hex color values (#rrggbb) for TUI rendering.
 // This is the construction input for NewResolver — it is not part of
 // any type's runtime API.
@@ -13,6 +15,7 @@ type Colors struct {
 	Annotation   string // annotation text and markers
 	CursorFg     string // diff cursor indicator foreground
 	CursorBg     string // diff cursor indicator background
+	CursorLineBg string // cursor row background, empty means no row highlight
 	AddFg        string // added line foreground
 	AddBg        string // added line background
 	RemoveFg     string // removed line foreground
@@ -42,6 +45,7 @@ func (c Colors) normalize() Colors {
 	c.Annotation = normalizeColor(c.Annotation)
 	c.CursorFg = normalizeColor(c.CursorFg)
 	c.CursorBg = normalizeColor(c.CursorBg)
+	c.CursorLineBg = normalizeColor(c.CursorLineBg)
 	c.AddFg = normalizeColor(c.AddFg)
 	c.AddBg = normalizeColor(c.AddBg)
 	c.RemoveFg = normalizeColor(c.RemoveFg)
@@ -68,6 +72,19 @@ func (c Colors) normalize() Colors {
 	c.StatusBg = normalizeColor(c.StatusBg)
 	c.SearchFg = normalizeColor(c.SearchFg)
 	c.SearchBg = normalizeColor(c.SearchBg)
+	return c
+}
+
+// cursorLine returns the palette for the cursor row. change backgrounds move toward Normal rather
+// than being replaced, so an added row still reads as added and word-diff ranges stay visible.
+// a changed row with no background of its own takes CursorLineBg, or it would lose the highlight.
+func (c Colors) cursorLine() Colors {
+	for _, bg := range []*string{&c.AddBg, &c.RemoveBg, &c.ModifyBg, &c.WordAddBg, &c.WordRemoveBg} {
+		*bg = blend(*bg, c.Normal, cursorLineBlend)
+	}
+	for _, bg := range []*string{&c.AddBg, &c.RemoveBg, &c.ModifyBg} {
+		*bg = cmp.Or(*bg, c.CursorLineBg)
+	}
 	return c
 }
 

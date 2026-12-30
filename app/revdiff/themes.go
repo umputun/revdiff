@@ -126,7 +126,7 @@ func resolveAutoThemeName(opts options, darkBackground bool) string {
 
 // colorFieldPtrs maps color key names (matching ini-name tags) to pointers into opts.Colors fields.
 // this is the single source of truth for the color key -> struct field mapping,
-// used by both applyTheme and collectColors to avoid duplicating the 23-key list.
+// used by both applyTheme and collectColors to avoid duplicating the 24-key list.
 func colorFieldPtrs(opts *options) map[string]*string {
 	return map[string]*string{
 		"color-accent":         &opts.Colors.Accent,
@@ -138,6 +138,7 @@ func colorFieldPtrs(opts *options) map[string]*string {
 		"color-annotation":     &opts.Colors.Annotation,
 		"color-cursor-fg":      &opts.Colors.CursorFg,
 		"color-cursor-bg":      &opts.Colors.CursorBg,
+		"color-cursor-line-bg": &opts.Colors.CursorLineBg,
 		"color-add-fg":         &opts.Colors.AddFg,
 		"color-add-bg":         &opts.Colors.AddBg,
 		"color-remove-fg":      &opts.Colors.RemoveFg,
@@ -242,7 +243,7 @@ func optsToStyleColors(opts options) style.Colors {
 	return style.Colors{
 		Accent: c.Accent, Border: c.Border, Normal: c.Normal, Muted: c.Muted,
 		SelectedFg: c.SelectedFg, SelectedBg: c.SelectedBg, Annotation: c.Annotation,
-		CursorFg: c.CursorFg, CursorBg: c.CursorBg,
+		CursorFg: c.CursorFg, CursorBg: c.CursorBg, CursorLineBg: c.CursorLineBg,
 		AddFg: c.AddFg, AddBg: c.AddBg, RemoveFg: c.RemoveFg, RemoveBg: c.RemoveBg,
 		WordAddBg: c.WordAddBg, WordRemoveBg: c.WordRemoveBg,
 		ModifyFg: c.ModifyFg, ModifyBg: c.ModifyBg,
@@ -258,7 +259,7 @@ func colorsFromTheme(th theme.Theme) style.Colors {
 	return style.Colors{
 		Accent: m["color-accent"], Border: m["color-border"], Normal: m["color-normal"], Muted: m["color-muted"],
 		SelectedFg: m["color-selected-fg"], SelectedBg: m["color-selected-bg"], Annotation: m["color-annotation"],
-		CursorFg: m["color-cursor-fg"], CursorBg: m["color-cursor-bg"],
+		CursorFg: m["color-cursor-fg"], CursorBg: m["color-cursor-bg"], CursorLineBg: m["color-cursor-line-bg"],
 		AddFg: m["color-add-fg"], AddBg: m["color-add-bg"], RemoveFg: m["color-remove-fg"], RemoveBg: m["color-remove-bg"],
 		WordAddBg: m["color-word-add-bg"], WordRemoveBg: m["color-word-remove-bg"],
 		ModifyFg: m["color-modify-fg"], ModifyBg: m["color-modify-bg"],

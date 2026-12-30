@@ -20,6 +20,9 @@ import (
 //			ColorFunc: func(k style.ColorKey) style.Color {
 //				panic("mock out the Color method")
 //			},
+//			CursorLineFunc: func() style.Resolver {
+//				panic("mock out the CursorLine method")
+//			},
 //			IndicatorBgFunc: func(change diff.ChangeType) style.Color {
 //				panic("mock out the IndicatorBg method")
 //			},
@@ -48,6 +51,9 @@ type styleResolverMock struct {
 	// ColorFunc mocks the Color method.
 	ColorFunc func(k style.ColorKey) style.Color
 
+	// CursorLineFunc mocks the CursorLine method.
+	CursorLineFunc func() style.Resolver
+
 	// IndicatorBgFunc mocks the IndicatorBg method.
 	IndicatorBgFunc func(change diff.ChangeType) style.Color
 
@@ -72,6 +78,9 @@ type styleResolverMock struct {
 		Color []struct {
 			// K is the k argument value.
 			K style.ColorKey
+		}
+		// CursorLine holds details about calls to the CursorLine method.
+		CursorLine []struct {
 		}
 		// IndicatorBg holds details about calls to the IndicatorBg method.
 		IndicatorBg []struct {
@@ -107,6 +116,7 @@ type styleResolverMock struct {
 		}
 	}
 	lockColor       sync.RWMutex
+	lockCursorLine  sync.RWMutex
 	lockIndicatorBg sync.RWMutex
 	lockLineBg      sync.RWMutex
 	lockLineFg      sync.RWMutex
@@ -144,6 +154,33 @@ func (mock *styleResolverMock) ColorCalls() []struct {
 	mock.lockColor.RLock()
 	calls = mock.calls.Color
 	mock.lockColor.RUnlock()
+	return calls
+}
+
+// CursorLine calls CursorLineFunc.
+func (mock *styleResolverMock) CursorLine() style.Resolver {
+	if mock.CursorLineFunc == nil {
+		panic("styleResolverMock.CursorLineFunc: method is nil but styleResolver.CursorLine was just called")
+	}
+	callInfo := struct {
+	}{}
+	mock.lockCursorLine.Lock()
+	mock.calls.CursorLine = append(mock.calls.CursorLine, callInfo)
+	mock.lockCursorLine.Unlock()
+	return mock.CursorLineFunc()
+}
+
+// CursorLineCalls gets all the calls that were made to CursorLine.
+// Check the length with:
+//
+//	len(mockedstyleResolver.CursorLineCalls())
+func (mock *styleResolverMock) CursorLineCalls() []struct {
+} {
+	var calls []struct {
+	}
+	mock.lockCursorLine.RLock()
+	calls = mock.calls.CursorLine
+	mock.lockCursorLine.RUnlock()
 	return calls
 }
 

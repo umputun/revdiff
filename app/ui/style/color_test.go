@@ -113,6 +113,27 @@ func TestShiftLightness_BoundaryClamp(t *testing.T) {
 	assert.InDelta(t, 1.0, l, 0.01, "over-shifted black should clamp to white")
 }
 
+func TestBlend(t *testing.T) {
+	tests := []struct {
+		name, bg, fg string
+		ratio        float64
+		want         string
+	}{
+		{name: "toward lighter text", bg: "#123800", fg: "#d0d0d0", ratio: 0.1, want: "#254715"},
+		{name: "toward darker text", bg: "#ffffff", fg: "#000000", ratio: 0.1, want: "#e6e6e6"},
+		{name: "zero ratio keeps bg", bg: "#123800", fg: "#d0d0d0", ratio: 0, want: "#123800"},
+		{name: "full ratio gives fg", bg: "#123800", fg: "#d0d0d0", ratio: 1, want: "#d0d0d0"},
+		{name: "empty bg", bg: "", fg: "#d0d0d0", ratio: 0.1, want: ""},
+		{name: "invalid bg", bg: "green", fg: "#d0d0d0", ratio: 0.1, want: "green"},
+		{name: "invalid fg", bg: "#123800", fg: "", ratio: 0.1, want: "#123800"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, blend(tc.bg, tc.fg, tc.ratio))
+		})
+	}
+}
+
 func TestParseHexRGB(t *testing.T) {
 	tests := []struct {
 		name    string

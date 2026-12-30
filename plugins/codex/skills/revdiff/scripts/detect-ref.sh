@@ -6,8 +6,7 @@
 #
 # auto-detects the VCS (jj → git → hg precedence, matching app/diff/vcs.go),
 # populates the same set of fields regardless of which VCS backs the repo, and
-# applies a shared decision block. the git code path's runtime output is
-# byte-identical to the pre-refactor script on any git repo state.
+# applies a shared decision block.
 #
 # output fields:
 #   branch: current branch name
@@ -16,7 +15,7 @@
 #   has_uncommitted: true/false
 #   has_staged_only: true/false (changes are staged but nothing unstaged; git-only)
 #   suggested_ref: the ref to use (empty = uncommitted, HEAD~1, main branch name, or --all-files for no-commits git repos)
-#   use_staged: true/false (pass --staged to revdiff; git-only)
+#   use_staged: true/false (pass --staged when reviewing uncommitted changes; git-only)
 #   needs_ask: true/false (whether the skill should ask the user)
 
 set -euo pipefail
@@ -119,11 +118,6 @@ detect_jj() {
         if [ -n "$main_id" ] && [ "$main_id" = "$parent_id" ]; then
             is_main="true"
         fi
-    else
-        # set needs_ask here (not in apply_decision_logic) because the decision
-        # block would otherwise suggest an empty main_branch ref silently;
-        # without a main bookmark there's nothing sensible to diff against.
-        needs_ask="true"
     fi
 
     # uncommitted = @ has changes vs @-; empty `jj diff --summary` = no changes.
@@ -160,8 +154,10 @@ apply_decision_logic() {
             if [ "$has_staged_only" = "true" ]; then
                 use_staged="true"
             fi
-        else
+        elif [ -n "$main_branch" ]; then
             suggested_ref="$main_branch" # clean feature branch → diff against main
+        else
+            needs_ask="true" # an empty suggested_ref would open an empty review
         fi
     fi
 }

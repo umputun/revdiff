@@ -2,11 +2,13 @@ package ui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -1187,6 +1189,28 @@ func TestModel_HandleMouse_ClickConfirmsThemeSelect(t *testing.T) {
 	// to the confirmed entry ("dracula", not the initial "revdiff").
 	assert.Nil(t, model.themePreview, "confirmThemeByName must clear the preview session")
 	assert.Equal(t, "dracula", model.activeThemeName, "confirmThemeByName must set activeThemeName to the clicked entry")
+}
+
+func TestModel_HandleMouse_FilePickerClickOnDisplayedFileShowsCursor(t *testing.T) {
+	lines := []diff.DiffLine{{OldNum: 1, NewNum: 1, Content: "a", ChangeType: diff.ChangeContext}}
+	m := loadFileIntoModel(t, []string{"a.go", "b.go"}, map[string][]diff.DiffLine{"a.go": lines, "b.go": lines})
+	m.layout.width, m.layout.height = 120, 40
+	m.layout.focus = paneDiff
+	for _, key := range []tea.KeyMsg{{Type: tea.KeyTab}, {Type: tea.KeyRunes, Runes: []rune{'P'}}} {
+		result, _ := m.Update(key)
+		m = result.(Model)
+	}
+	require.True(t, m.overlay.Active())
+	popup := strings.Split(ansi.Strip(m.View()), "\n")
+	row := slices.IndexFunc(popup, func(l string) bool { return strings.Contains(l, "> a.go") })
+	require.Positive(t, row)
+
+	result, _ := m.Update(leftPressAt(60, row))
+	model := result.(Model)
+	require.False(t, model.overlay.Active())
+	require.Equal(t, "a.go", model.file.name)
+	require.Equal(t, paneDiff, model.layout.focus)
+	assert.Contains(t, strings.Join(model.layout.viewport.lines, "\n"), "▶")
 }
 
 func TestModel_HandleMouse_ClickJumpsAnnotList(t *testing.T) {

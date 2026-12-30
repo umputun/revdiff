@@ -12,16 +12,33 @@ import (
 type Resolver struct {
 	colors Colors
 	styles map[StyleKey]lipgloss.Style
+
+	contextBg  string    // background of unchanged lines, set only on a cursor-row resolver
+	cursorLine *Resolver // cursor-row variant, nil when CursorLineBg is unset
 }
 
 // NewResolver builds a Resolver from a Colors palette. Normalizes the
 // input, builds all lipgloss.Style values, stores them privately.
 func NewResolver(c Colors) Resolver {
 	c = c.normalize()
-	return Resolver{
-		colors: c,
-		styles: buildStyles(c),
+	res := Resolver{colors: c, styles: buildStyles(c)}
+	if c.CursorLineBg != "" {
+		cc := c.cursorLine()
+		row := &Resolver{colors: cc, styles: buildStyles(cc), contextBg: c.CursorLineBg}
+		cc.DiffBg = c.CursorLineBg // only for the two context styles, gutters keep the pane background
+		row.styles[StyleKeyLineContext] = cc.contextStyle()
+		row.styles[StyleKeyLineContextHighlight] = cc.contextHighlightStyle()
+		res.cursorLine = row
 	}
+	return res
+}
+
+// CursorLine returns the resolver for the cursor row, or r itself when CursorLineBg is unset.
+func (r Resolver) CursorLine() Resolver {
+	if r.cursorLine == nil {
+		return r
+	}
+	return *r.cursorLine
 }
 
 // PlainResolver returns a Resolver with no-color styling — used for
@@ -92,13 +109,16 @@ func (r Resolver) Style(k StyleKey) lipgloss.Style {
 }
 
 // LineBg returns the ANSI background escape sequence for a diff change type.
-// ChangeAdd → AddBg, ChangeRemove → RemoveBg, everything else → empty.
+// ChangeAdd → AddBg, ChangeRemove → RemoveBg, everything else → empty, except that
+// a CursorLine resolver returns CursorLineBg for ChangeContext.
 func (r Resolver) LineBg(change diff.ChangeType) Color {
 	switch change {
 	case diff.ChangeAdd:
 		return Color(ansiColor(r.colors.AddBg, 48))
 	case diff.ChangeRemove:
 		return Color(ansiColor(r.colors.RemoveBg, 48))
+	case diff.ChangeContext:
+		return Color(ansiColor(r.contextBg, 48))
 	default:
 		return ""
 	}
