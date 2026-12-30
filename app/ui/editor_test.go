@@ -935,6 +935,22 @@ func TestModel_OpenFileInEditorFromTree(t *testing.T) {
 		assert.Equal(t, filepath.Join(workDir, "pkg", "b.go"), fake.SourceCommandCalls()[0].Path)
 	})
 
+	t.Run("refuses the old markdown file after a reload lists other files", func(t *testing.T) {
+		m, fake, _ := setup(t)
+		m.file.name = "doc.md"
+		m.file.singleFile = true
+		m.file.mdTOC = sidepane.ParseTOC([]diff.DiffLine{{NewNum: 1, Content: "# head", ChangeType: diff.ChangeContext}}, "doc.md")
+		require.NotNil(t, m.file.mdTOC)
+		m.layout.treeWidth = 20
+		result, _ := m.Update(filesLoadedMsg{entries: []diff.FileEntry{{Path: "pkg/a.go"}, {Path: "pkg/b.go"}}})
+		m = result.(Model)
+		require.Equal(t, paneTree, m.layout.focus)
+		m, cmd := press(m, 'e')
+		assert.Nil(t, cmd)
+		assert.Empty(t, fake.SourceCommandCalls())
+		assert.Equal(t, "Editor unavailable: selected file is not displayed", m.editorState.hint)
+	})
+
 	t.Run("refuses on a directory row", func(t *testing.T) {
 		m, fake, _ := setup(t)
 		require.True(t, m.tree.SelectByVisibleRow(0))
