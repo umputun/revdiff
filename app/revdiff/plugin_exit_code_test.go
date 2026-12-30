@@ -2787,6 +2787,7 @@ func TestSkillOutputFallbackSelectsOwnRecentFile(t *testing.T) {
 		{".claude-plugin", "skills", "revdiff", "SKILL.md"},
 		{"plugins", "codex", "skills", "revdiff", "SKILL.md"},
 		{"plugins", "codex", "skills", "revdiff-plan", "SKILL.md"},
+		{"plugins", "antigravity", "skills", "revdiff", "SKILL.md"},
 	} {
 		for line := range strings.SplitSeq(readRepoFile(t, root, rel...), "\n") {
 			if trimmed := strings.TrimSpace(line); strings.HasPrefix(trimmed, `output_file="$(`) {
@@ -2794,9 +2795,10 @@ func TestSkillOutputFallbackSelectsOwnRecentFile(t *testing.T) {
 			}
 		}
 	}
-	require.Len(t, commands, 3)
+	require.Len(t, commands, 4)
 	assert.Equal(t, commands[0], commands[1])
 	assert.Equal(t, commands[0], commands[2])
+	assert.Equal(t, commands[0], commands[3])
 
 	pick := func(t *testing.T, tmpDir string) string {
 		t.Helper()

@@ -26,14 +26,6 @@ def load_json(path: Path) -> dict:
         return json.load(stream)
 
 
-def extract_output_fallback_line(path: Path) -> str:
-    for line in path.read_text(encoding="utf-8").splitlines():
-        trimmed = line.strip()
-        if trimmed.startswith('output_file="$('):
-            return trimmed
-    raise AssertionError(f"{path}: missing output_file fallback command")
-
-
 def main() -> None:
     if not __debug__:
         raise RuntimeError("assertions must be enabled for plugin validation")
@@ -92,9 +84,6 @@ def main() -> None:
     desc = meta.get("description", "")
     assert isinstance(desc, str) and 1 <= len(desc) <= 1024, "SKILL.md description must be 1..1024 chars"
     assert len(skill_body.encode("utf-8")) <= 24000, "SKILL.md body exceeds 24000 bytes"
-    assert extract_output_fallback_line(skill_md) == extract_output_fallback_line(
-        ROOT / ".claude-plugin" / "skills" / "revdiff" / "SKILL.md"
-    ), "SKILL.md output_file fallback line differs from Claude plugin"
 
     print("Antigravity plugin manifest and files are valid")
 

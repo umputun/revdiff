@@ -9,11 +9,11 @@ Review diffs with inline annotations using revdiff TUI in a terminal overlay. Wo
 
 ## Script Path Resolution
 
-Resolve `<skill-dir>` from this skill's absolute `SKILL.md` path in `<skills>` (its parent directory) and substitute that literal path for `<skill-dir>` in every script call. Do not assign `$SCRIPT_DIR` or use `$(...)`: each `run_command` runs in a fresh shell, and variable or command substitutions break Antigravity's prefix-matched allow rules.
+Resolve `<skill-dir>` from this skill's `SKILL.md` path in `<skills>` (parent dir) and substitute that literal path in every script call. Avoid `$SCRIPT_DIR` or `$(...)` — each `run_command` starts a fresh shell and substitutions break prefix-matched allow rules.
 
-Run `detect-ref.sh` sandboxed first (`BypassSandbox: false`); rerun with `BypassSandbox: true` if `--dir` is outside the workspace, the script cannot start, or it reports `branch: unknown` (e.g. a linked git worktree). Run `launch-revdiff.sh` and `read-latest-history.sh` with `BypassSandbox: true` (terminal sockets and `~/.config/revdiff/history` live outside the sandbox).
+Run `detect-ref.sh` sandboxed first; retry with `BypassSandbox: true` if `--dir` is outside the workspace, it fails to start, or it prints `branch: unknown` (e.g. linked git worktree). Run `launch-revdiff.sh` and `read-latest-history.sh` with `BypassSandbox: true` (terminal sockets and `~/.config/revdiff/history` are outside the sandbox).
 
-**Note**: the launcher override chain (user via `${CLAUDE_PLUGIN_DATA}` → bundled) is Claude-only. Antigravity users can customize the launcher in a local checkout and reinstall the plugin with `agy plugin install`.
+**Note**: the `${CLAUDE_PLUGIN_DATA}` launcher override chain is Claude-only; customize in a local checkout and reinstall with `agy plugin install`.
 
 ## Activation Triggers
 
@@ -53,22 +53,25 @@ When the user asks to open an in-session review in revdiff (the conversation alr
 
 ## Reviewing a Diff That Lives Outside the Working Tree
 
-Some review targets are not the current repo state: a GitHub PR diff, a patch file on disk, or `git format-patch -1 --stdout` output. Pipe the unified diff into `revdiff --stdin` and the input is parsed as a real multi-file diff (one tree entry per file, hunk navigation, per-file annotations) instead of a context-only buffer. revdiff auto-detects the unified-diff signature; on a malformed patch the input falls back silently to raw-text mode.
+Some review targets are not the current repo state: a GitHub PR diff, a patch file on disk, or `git format-patch -1 --stdout` output. Feed the unified diff to `revdiff --stdin` and the input is parsed as a real multi-file diff (one tree entry per file, hunk navigation, per-file annotations) instead of a context-only buffer. revdiff auto-detects the unified-diff signature; on a malformed patch the input falls back silently to raw-text mode.
 
 Use this instead of the normal launcher flow when:
 - the user asks to "review PR #N", "review this patch", "review `gh pr diff` output", or supplies a patch URL/path
 - the diff describes commits that are not checked out locally (e.g. someone else's branch on a remote-only PR)
 - the user pastes a unified diff and asks for a review of *that diff*, not the working tree
 
-Example invocations (route through the same launcher as the normal flow):
+Pass the diff via `--stdin-file=PATH` (feeds the file to revdiff as `--stdin`). Never pipe into the launcher: a failed producer (`gh pr diff`) can open an empty or partial review, and piping runs the producer outside the sandbox with the launcher.
 
-```bash
-gh pr diff 123 | <skill-dir>/scripts/launch-revdiff.sh --stdin
-git format-patch -1 --stdout | <skill-dir>/scripts/launch-revdiff.sh --stdin
-cat /tmp/feature.patch | <skill-dir>/scripts/launch-revdiff.sh --stdin
-```
-
-Run the whole pipeline with `BypassSandbox: true` and `WaitMsBeforeAsync: 10000` (as in Step 2).
+1. Write command output to a private temp file and print its path; proceed only on success:
+   ```bash
+   f=$(mktemp "${TMPDIR:-/tmp}/revdiff-input-XXXXXX") && gh pr diff 123 > "$f" && [ -s "$f" ] && echo "$f" || { rm -f "$f"; false; }
+   ```
+   Run local producers (`git format-patch -1 --stdout`) sandboxed; use `BypassSandbox: true` only for network/external ones (`gh pr diff`). For a patch URL use `curl -fsSL` (`-f` fails on a 404). Save a pasted diff to a temp file too. Pass an existing patch file on disk directly.
+2. Run the launcher alone as in Step 2:
+   ```bash
+   <skill-dir>/scripts/launch-revdiff.sh --stdin-file=/path/from/step/1
+   ```
+3. Afterwards, remove the temp file from step 1 (never a user-supplied patch file).
 
 `--stdin` is mutually exclusive with refs, `--staged`, `--only`, `--all-files`, `--include`, `--exclude`, and `--annotations`, so do not combine with the Step 1 ref detection — go directly to Step 3 once the launcher returns. Annotations come back keyed by the real file paths from the diff (not by `--stdin-name`).
 
@@ -91,7 +94,7 @@ Run the whole pipeline with `BypassSandbox: true` and `WaitMsBeforeAsync: 10000`
 - Skip ref detection entirely, go directly to Step 2
 - Example: "all files exclude vendor" → `--all-files --exclude=vendor`
 
-**Directory review mode**: If `$ARGUMENTS` is a single token that looks like a path (starts with `/`, `~/`, `./` or `../`, or contains `/`) and names a directory (`test -d "$ARGUMENTS"`, e.g. `/abs/path/to/subrepo` or `./plugins/foo`), the user is naming a repository to review, not a file: make it absolute with `(CDPATH= cd -- "$ARGUMENTS" && pwd -P)`, replacing a leading `~/` with `$HOME/` before both commands since a quoted `~` is not expanded, pass the result as `--dir=<abs-path>` and follow the `--dir` paragraph in Step 2, including running the ref detection below from inside that directory. This check runs before file review mode, which would otherwise turn the path into `--only=<path>`. A bare word such as `docs` is not a directory review even when that directory exists, since it can also be a branch name: leave it to the file and ref rules below.
+**Directory review mode**: If `$ARGUMENTS` is a single token that looks like a path (starts with `/`, `~/`, `./` or `../`, or contains `/`) and names a directory (`test -d "$ARGUMENTS"`, e.g. `/abs/path/to/subrepo` or `./plugins/foo`), the user is naming a repository to review, not a file: make it absolute with `(CDPATH= cd -- "$ARGUMENTS" && pwd -P)`, replacing a leading `~/` with `$HOME/` before both commands since a quoted `~` is not expanded, pass the result as `--dir=<abs-path>` and follow the `--dir` paragraph in Step 2, including running the ref detection below from inside that directory. This check runs before file review mode, which would otherwise turn the path into `--only=<path>`. A bare word such as `docs` is not a directory review even when that directory exists, since it can also be a branch name: leave it to the file and ref rules below. If `$ARGUMENTS` is outside the workspace and sandboxed `test -d` (or `test -f` below) fails, repeat it (and `pwd -P`) with `BypassSandbox: true` before choosing file or ref mode.
 
 **File review mode**: If `$ARGUMENTS` is a single token that points at a file on disk (e.g., `docs/plans/feature.md`, `/tmp/notes.txt`, `README.md`, `main.go`, `file.blah`), treat it as file review:
 - Decide with `test -f "$ARGUMENTS"` — if the file exists, it's file review mode
@@ -117,7 +120,9 @@ The script outputs structured fields:
 
 **When `use_staged: true`**, pass `--staged` to the launcher. This means all changes are in the index (staged) with nothing unstaged — without `--staged`, revdiff would show an empty diff.
 
-**When `needs_ask: true`** (on a feature branch with uncommitted changes), use `ask_question` with options:
+**When `needs_ask: true` and `main_branch` is empty**, leave out the branch comparison: offer uncommitted changes when `has_uncommitted` is true, or ask for a ref or a file. `--staged` goes only with the uncommitted choice.
+
+**Otherwise, when `needs_ask: true`** (on a feature branch with uncommitted changes), use `ask_question` with options:
 
 - **Uncommitted only** — pass no ref (review just working changes)
 - **Branch vs {main_branch}** — pass main_branch as ref (full branch diff including uncommitted)
@@ -154,7 +159,7 @@ Run the launcher script via `run_command` with `BypassSandbox: true` and `WaitMs
 <skill-dir>/scripts/launch-revdiff.sh [base] [against] [--dir=/abs/path] [--staged] [--untracked] [--word-diff] [--filter-unreviewed] [--cross-file-motion] [--stop-at-annotations] [--only=file1] [--all-files] [--exclude=prefix] [--description=text|--description-file=path]
 ```
 
-**IMPORTANT — long-running command**: The launcher blocks until the user finishes reviewing in the TUI overlay. In Antigravity, `run_command` waits up to 10 seconds (`WaitMsBeforeAsync: 10000`) and then automatically transitions the running launcher into a background task — this is normal, not a timeout. Briefly inform the user, stop calling tools to end your turn, and never poll `manage_task` or kill the task; Antigravity wakes you automatically when revdiff exits with exit `10` (annotations) or `0` (none) and stdout. If the background task fails or times out instead, the fallback in Step 3 handles it.
+**IMPORTANT — long-running command**: The launcher blocks until the user quits the overlay. `run_command` (`WaitMsBeforeAsync: 10000`) moves it to a background task after 10s — normal, not a timeout. Inform the user briefly, end your turn (never poll `manage_task` or kill it), and wait for reactive wakeup. Exit `10` (annotations on stdout) and `0` (none) are successes; any other nonzero exit is a failure (report stderr verbatim as below). Only a real timeout uses the Step 3 fallback.
 
 **Disconnect-resilient tmux window mode**: when running under tmux, prefix the launcher with `REVDIFF_TMUX_WINDOW=1` to open revdiff in a persistent, server-owned tmux window instead of a client-owned `display-popup`. The review then survives a dropped SSH or tmux client — reattach and it is still there. This is a launcher environment variable, not a revdiff flag.
 

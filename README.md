@@ -329,7 +329,7 @@ revdiff ships with a [Google Antigravity CLI](https://antigravity.google/product
 agy plugin install https://github.com/umputun/revdiff/tree/master/plugins/antigravity
 ```
 
-**Sandbox note:** Antigravity's terminal sandbox blocks terminal sockets and `~/.config/revdiff/history` outside the workspace, so `launch-revdiff.sh` and `read-latest-history.sh` run outside the sandbox — approve each launch when Antigravity prompts.
+**Sandbox note:** Antigravity's terminal sandbox blocks terminal sockets and `~/.config/revdiff/history` outside the workspace, so `launch-revdiff.sh` and `read-latest-history.sh` run outside the sandbox, and `detect-ref.sh` can run outside it too (e.g. for `--dir` outside the workspace or a linked git worktree). Normally, approve each unsandboxed run when Antigravity prompts — note that `agy`'s default `auto` mode may run them outside the sandbox without asking, even with no permanent rule configured.
 
 Optionally, to skip per-launch prompts, add permanent allow rules for the exact installed paths in `~/.gemini/antigravity-cli/settings.json`:
 
@@ -346,7 +346,7 @@ Optionally, to skip per-launch prompts, add permanent allow rules for the exact 
 
 Replace `/home/<you>` with your home directory (e.g. `/Users/<you>` on macOS). Business and enterprise accounts use `unsandboxed(...)` with the same paths; personal accounts ignore `unsandboxed` rules.
 
-**Warning:** a permanent rule (or choosing "Always Allow") lets the agent run `launch-revdiff.sh` outside the sandbox with any arguments and no prompt — including `--post-flush-command` (which runs a shell command after a successful annotation flush, `O` by default) and `--dir` (which runs revdiff, and git with the target repository's own config, outside the sandbox in that directory).
+**Warning:** running without a prompt — whether via `agy`'s default `auto` mode, a permanent rule, or choosing "Always Allow" — lets the agent run `launch-revdiff.sh` outside the sandbox with any arguments, including `--post-flush-command` (which runs a shell command after a successful annotation flush, `O` by default) and `--dir` (which runs revdiff, and git with the target repository's own config, outside the sandbox in that directory).
 
 **Requirements:**
 

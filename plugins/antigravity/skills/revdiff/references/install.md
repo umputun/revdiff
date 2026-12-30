@@ -29,7 +29,7 @@ cmux is detected before ghostty when `$CMUX_SURFACE_ID` is set, `__CFBundleIdent
 
 Herdr.app is detected by `$HC_TERMINAL_ID`. revdiff opens as an overlay over the Herdr.app window and closes when you quit revdiff. If you hide the overlay, the review keeps running: reopen the `revdiff-…` terminal from the Agents list in the sidebar. The agent waits until you quit revdiff. Herdr.app is not the herdr multiplexer, so `REVDIFF_HERDR_PANE` does not apply to it.
 
-**Sandbox note:** Antigravity's terminal sandbox blocks terminal sockets and `~/.config/revdiff/history` outside the workspace, so `launch-revdiff.sh` and `read-latest-history.sh` run outside the sandbox. Normally, approve each launch when Antigravity prompts.
+**Sandbox note:** Antigravity's terminal sandbox blocks terminal sockets and `~/.config/revdiff/history` outside the workspace, so `launch-revdiff.sh` and `read-latest-history.sh` run outside the sandbox, and `detect-ref.sh` can run outside it too (e.g. for `--dir` outside the workspace or a linked git worktree). Normally, approve each unsandboxed run when Antigravity prompts — note that `agy`'s default `auto` mode may run them outside the sandbox without asking, even with no permanent rule configured.
 
 Optionally, to skip per-launch prompts, add permanent allow rules for the exact installed paths in `~/.gemini/antigravity-cli/settings.json`:
 
@@ -46,4 +46,4 @@ Optionally, to skip per-launch prompts, add permanent allow rules for the exact 
 
 Replace `/home/<you>` with your home directory (e.g. `/Users/<you>` on macOS). Business and enterprise accounts use `unsandboxed(...)` with the same paths; personal accounts ignore `unsandboxed` rules.
 
-**Warning:** a permanent rule (or choosing "Always Allow") lets the agent run `launch-revdiff.sh` outside the sandbox with any arguments and no prompt — including `--post-flush-command` (which runs a shell command after a successful annotation flush, `O` by default) and `--dir` (which runs revdiff, and git with the target repository's own config, outside the sandbox in the directory `--dir` names).
+**Warning:** running without a prompt — whether via `agy`'s default `auto` mode, a permanent rule, or choosing "Always Allow" — lets the agent run `launch-revdiff.sh` outside the sandbox with any arguments, including `--post-flush-command` (which runs a shell command after a successful annotation flush, `O` by default) and `--dir` (which runs revdiff, and git with the target repository's own config, outside the sandbox in the directory `--dir` names).
