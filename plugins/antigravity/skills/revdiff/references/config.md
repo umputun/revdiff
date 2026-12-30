@@ -115,9 +115,11 @@ revdiff --dump-theme > ~/.config/revdiff/themes/my-custom  # export current colo
 
 Set default theme in config: `theme = dracula`. Or env: `REVDIFF_THEME=dracula`. Use `theme = auto` to query the terminal background and choose `auto-theme-dark` or `auto-theme-light`.
 
-**Custom themes:** customize colors in config or via `--color-*` flags, then `revdiff --dump-theme > ~/.config/revdiff/themes/my-custom`. Or copy a bundled theme file and edit directly — each has all 23 color keys + `chroma-style`.
+**Custom themes:** customize colors in config or via `--color-*` flags, then `revdiff --dump-theme > ~/.config/revdiff/themes/my-custom`. Or copy a bundled theme under a new name and edit it. A theme requires `chroma-style` and 16 color keys; eight more colors are optional.
 
 Precedence: `--theme` takes over completely — overwrites all color fields, ignoring `--color-*` flags and env vars. Without `--theme`: built-in defaults → config file → env vars → CLI flags. `--theme` + `--no-colors` prints warning and applies theme.
+
+**Cursor line:** set `color-cursor-line-bg` to highlight the code area of the line under the diff cursor, on every wrapped row. Unchanged lines get this color; added, removed and modified lines keep their own color, moved slightly toward the text color. With a theme selected, set it in the theme file. If the theme omits it, the highlight is off even if you set it in the config, the environment or on the command line.
 
 ## Color Customization
 
@@ -134,6 +136,7 @@ All color options accept hex values (`#rrggbb`) and have corresponding `REVDIFF_
 | `--color-annotation` | Annotation text and markers | `#ffd700` |
 | `--color-cursor-fg` | Cursor indicator color | `#bbbb44` |
 | `--color-cursor-bg` | Cursor indicator background | terminal default |
+| `--color-cursor-line-bg` | Cursor line background, also lightens or darkens changed lines under the cursor | not set, only the indicator marks the line |
 | `--color-add-fg` | Added line text | `#87d787` |
 | `--color-add-bg` | Added line background | `#123800` |
 | `--color-remove-fg` | Removed line text | `#ff8787` |
