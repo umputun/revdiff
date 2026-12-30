@@ -168,7 +168,7 @@ func (s *regexFcd) calculateFC(nt NodeType, node *RegexNode, CurIndex int) {
 	}
 
 	switch nt {
-	case NtConcatenate | BeforeChild, NtAlternate | BeforeChild, NtBackRefCond | BeforeChild, NtLoop | BeforeChild, NtLazyloop | BeforeChild:
+	case NtConcatenate | BeforeChild, NtAlternate | BeforeChild, NtBackRefCond | BeforeChild, NtLoop | BeforeChild, NtLazyloop | BeforeChild, NtNestedloop | BeforeChild:
 
 	case NtExprCond | BeforeChild:
 		if CurIndex == 0 {
@@ -207,7 +207,7 @@ func (s *regexFcd) calculateFC(nt NodeType, node *RegexNode, CurIndex int) {
 			s.failed = !cumul.addFC(*child, false)
 		}
 
-	case NtLoop | AfterChild, NtLazyloop | AfterChild:
+	case NtLoop | AfterChild, NtLazyloop | AfterChild, NtNestedloop | AfterChild:
 		if node.M == 0 {
 			fc := s.topFC()
 			fc.nullable = true
@@ -251,7 +251,7 @@ func (s *regexFcd) calculateFC(nt NodeType, node *RegexNode, CurIndex int) {
 	case NtRef:
 		s.pushFC(regexFc{cc: *AnyClass(), nullable: true, caseInsensitive: false})
 
-	case NtNothing, NtBol, NtEol, NtBoundary, NtNonboundary, NtECMABoundary, NtNonECMABoundary, NtBeginning, NtStart, NtEndZ, NtEnd, NtUpdateBumpalong:
+	case NtNothing, NtBol, NtEol, NtBoundary, NtNonboundary, NtECMABoundary, NtASCIIBoundary, NtNonECMABoundary, NtNonASCIIBoundary, NtBeginning, NtStart, NtEndZ, NtEnd, NtUpdateBumpalong:
 		s.pushFC(regexFc{nullable: true})
 
 	default:
@@ -274,7 +274,7 @@ func newRegexFc(ch rune, not, nullable, caseInsensitive bool) regexFc {
 		if ch > 0 {
 			r.cc.addRange('\x00', ch-1)
 		}
-		if ch < 0xFFFF {
+		if ch < utf8.MaxRune {
 			r.cc.addRange(ch+1, utf8.MaxRune)
 		}
 	} else {
@@ -358,7 +358,7 @@ func getPrefix(tree *RegexTree) *Prefix {
 				CaseInsensitive: (curNode.Options & IgnoreCase) != 0,
 			}
 
-		case NtBol, NtEol, NtBoundary, NtECMABoundary, NtBeginning, NtStart,
+		case NtBol, NtEol, NtBoundary, NtECMABoundary, NtASCIIBoundary, NtBeginning, NtStart,
 			NtEndZ, NtEnd, NtEmpty, NtResetCapture, NtPosLook, NtNegLook:
 
 		default:
@@ -661,7 +661,7 @@ func (b *BmPrefix) Scan(text []rune, index, beglimit, endlimit int) int {
 		if chTest != chMatch {
 			if uint32(chTest) < 128 {
 				advance = b.negativeASCII[chTest]
-			} else if uint32(chTest) < 0xffff && len(b.negativeUnicode) > 0 {
+			} else if uint32(chTest) <= 0xffff && len(b.negativeUnicode) > 0 {
 				unicodeLookup = b.negativeUnicode[chTest>>8]
 				if len(unicodeLookup) > 0 {
 					advance = unicodeLookup[chTest&0xFF]
@@ -699,7 +699,7 @@ func (b *BmPrefix) Scan(text []rune, index, beglimit, endlimit int) int {
 					advance = b.positive[match]
 					if uint32(chTest) < 128 {
 						test2 = (match - startmatch) + b.negativeASCII[chTest]
-					} else if uint32(chTest) < 0xffff && len(b.negativeUnicode) > 0 {
+					} else if uint32(chTest) <= 0xffff && len(b.negativeUnicode) > 0 {
 						unicodeLookup = b.negativeUnicode[chTest>>8]
 						if len(unicodeLookup) > 0 {
 							test2 = (match - startmatch) + unicodeLookup[chTest&0xFF]
@@ -772,14 +772,15 @@ type AnchorLoc int16
 
 // where the regex can be pegged
 const (
-	AnchorBeginning    AnchorLoc = 0x0001
-	AnchorBol          AnchorLoc = 0x0002
-	AnchorStart        AnchorLoc = 0x0004
-	AnchorEol          AnchorLoc = 0x0008
-	AnchorEndZ         AnchorLoc = 0x0010
-	AnchorEnd          AnchorLoc = 0x0020
-	AnchorBoundary     AnchorLoc = 0x0040
-	AnchorECMABoundary AnchorLoc = 0x0080
+	AnchorBeginning     AnchorLoc = 0x0001
+	AnchorBol           AnchorLoc = 0x0002
+	AnchorStart         AnchorLoc = 0x0004
+	AnchorEol           AnchorLoc = 0x0008
+	AnchorEndZ          AnchorLoc = 0x0010
+	AnchorEnd           AnchorLoc = 0x0020
+	AnchorBoundary      AnchorLoc = 0x0040
+	AnchorECMABoundary  AnchorLoc = 0x0080
+	AnchorASCIIBoundary AnchorLoc = 0x0100
 )
 
 func getAnchors(tree *RegexTree) AnchorLoc {
@@ -802,7 +803,7 @@ func getAnchors(tree *RegexTree) AnchorLoc {
 			concatNode = nil
 			continue
 
-		case NtBol, NtEol, NtBoundary, NtECMABoundary, NtBeginning,
+		case NtBol, NtEol, NtBoundary, NtECMABoundary, NtASCIIBoundary, NtBeginning,
 			NtStart, NtEndZ, NtEnd:
 			return result | anchorFromType(curNode.T)
 
@@ -831,6 +832,8 @@ func anchorFromType(t NodeType) AnchorLoc {
 		return AnchorBoundary
 	case NtECMABoundary:
 		return AnchorECMABoundary
+	case NtASCIIBoundary:
+		return AnchorASCIIBoundary
 	case NtBeginning:
 		return AnchorBeginning
 	case NtStart:
@@ -863,6 +866,9 @@ func (anchors AnchorLoc) String() string {
 	if (anchors & AnchorECMABoundary) != 0 {
 		buf.WriteString(", ECMABoundary")
 	}
+	if (anchors & AnchorASCIIBoundary) != 0 {
+		buf.WriteString(", ASCIIBoundary")
+	}
 	if (anchors & AnchorEol) != 0 {
 		buf.WriteString(", Eol")
 	}
@@ -883,7 +889,7 @@ func (anchors AnchorLoc) String() string {
 func findLeadingOrTrailingAnchor(node *RegexNode, leading bool) NodeType {
 	for {
 		switch node.T {
-		case NtBol, NtEol, NtBeginning, NtStart, NtEndZ, NtEnd, NtBoundary, NtECMABoundary:
+		case NtBol, NtEol, NtBeginning, NtStart, NtEndZ, NtEnd, NtBoundary, NtECMABoundary, NtASCIIBoundary:
 			// anchor found
 			return node.T
 		case NtAtomic, NtCapture:

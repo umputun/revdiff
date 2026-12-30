@@ -2,11 +2,13 @@ package syntax
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/binary"
 	"fmt"
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 )
@@ -93,10 +95,19 @@ var (
 	NotNewLineClass = getCharSetFromOldString([]rune{0x0a, 0x0b}, true)
 )
 
+// anyTable backs \p{Any}, which has no table in the unicode package.
+var anyTable = &unicode.RangeTable{
+	R16: []unicode.Range16{{Lo: 0, Hi: 1<<16 - 1, Stride: 1}},
+	R32: []unicode.Range32{{Lo: 1 << 16, Hi: unicode.MaxRune, Stride: 1}},
+}
+
 // lookupUnicodeCategory searches the source tables without building a merged
 // map at startup. Preserve the old map's overwrite precedence: generated
 // properties override Go properties, category aliases, categories, and scripts.
 func lookupUnicodeCategory(name string) (*unicode.RangeTable, bool) {
+	if name == "Any" {
+		return anyTable, true
+	}
 	if table, ok := unicodeAliasCategories[name]; ok {
 		return table, true
 	}
@@ -715,6 +726,9 @@ func canonicalUnicodeCatName(catName string) (string, bool) {
 	if _, ok := lookupUnicodeCategory(catName); ok {
 		return catName, true
 	}
+	if _, ok := namedBlocks[catName]; ok {
+		return catName, true
+	}
 
 	normalized := normalizeUnicodeCategoryAlias(catName)
 	if canonical, ok := unicodeSupportedPropertyAliases[normalized]; ok {
@@ -757,6 +771,17 @@ func (c *CharSet) addCategory(categoryName string, negate, caseInsensitive bool)
 
 	}
 
+	if block, ok := namedBlocks[categoryName]; ok {
+		// Like .NET, treat a block as a range, so that ignoring case adds the
+		// case equivalents of its characters, or of those outside it for \P.
+		if negate {
+			c.addNegativeRanges([]SingleRange{block})
+		} else {
+			c.addRanges([]SingleRange{block})
+		}
+		return
+	}
+
 	if caseInsensitive && (categoryName == "Ll" || categoryName == "Lu" || categoryName == "Lt") {
 		// LC groups all three cased letter categories so \P complements them together.
 		categoryName = "LC"
@@ -774,8 +799,61 @@ const (
 	maxFold rune = 0x1E943
 )
 
+// coversFoldWindow reports whether a and b together contain every rune in
+// [minFold, maxFold].
+func coversFoldWindow(a, b []SingleRange) bool {
+	all := slices.Concat(a, b)
+	slices.SortFunc(all, func(x, y SingleRange) int { return cmp.Compare(x.First, y.First) })
+	next := minFold
+	for _, r := range all {
+		if r.First > next {
+			break
+		}
+		if r.Last >= next {
+			next = r.Last + 1
+		}
+	}
+	return next > maxFold
+}
+
+// wideFoldRange is the length from which addCaseEquivalences goes through
+// foldPairs instead of looking up every rune of a range.
+const wideFoldRange = 1024
+
+type foldPair struct{ ch, equiv rune }
+
+// foldPairs returns every rune that has a case equivalent with each of its
+// equivalents, sorted by rune. Only a wide range needs it, so it is not built
+// before one is used. The result is shared and must not be modified.
+var foldPairs = sync.OnceValue(func() []foldPair {
+	var pairs []foldPair
+	add := func(ch rune) {
+		for eq := unicode.SimpleFold(ch); eq != ch; eq = unicode.SimpleFold(eq) {
+			pairs = append(pairs, foldPair{ch, eq})
+		}
+	}
+	for _, r := range unicode.CaseRanges {
+		for ch := rune(r.Lo); ch <= rune(r.Hi); ch++ {
+			add(ch)
+		}
+	}
+	// Some lowercase letters only have a fold, like U+00DF and U+FB05.
+	for _, r := range unicode.Ll.R16 {
+		for ch := rune(r.Lo); ch <= rune(r.Hi); ch += rune(r.Stride) {
+			if unicode.ToUpper(ch) == ch && unicode.ToLower(ch) == ch {
+				add(ch)
+			}
+		}
+	}
+	slices.SortFunc(pairs, func(a, b foldPair) int {
+		return cmp.Or(cmp.Compare(a.ch, b.ch), cmp.Compare(a.equiv, b.equiv))
+	})
+	return slices.Compact(pairs)
+})
+
 // Adds to the class any case-equivalence versions of characters already
-// in the class. Used for case-insensitivity.
+// in the class. Used for case-insensitivity. A subtracted class is not changed,
+// the parser folds it on its own.
 func (c *CharSet) addCaseEquivalences(options RegexOptions) {
 	// we already have all case equiv
 	if c.anything {
@@ -801,6 +879,18 @@ func (c *CharSet) addCaseEquivalences(options RegexOptions) {
 		}
 		if hi > maxFold {
 			hi = maxFold
+		}
+
+		if hi-lo >= wideFoldRange {
+			pairs := foldPairs()
+			i, _ := slices.BinarySearchFunc(pairs, lo, func(p foldPair, ch rune) int { return cmp.Compare(p.ch, ch) })
+			for ; i < len(pairs) && pairs[i].ch <= hi; i++ {
+				ch, eq := pairs[i].ch, pairs[i].equiv
+				if (eq < lo || eq > hi) && IsCaseEquivalent(ch, eq, options) {
+					c.ranges = append(c.ranges, SingleRange{First: eq, Last: eq})
+				}
+			}
+			continue
 		}
 
 		// For the (now bounded) range, add any additional ranges necessary
@@ -888,6 +978,28 @@ func ecmaWordClass(options RegexOptions, negate bool) *CharSet {
 	return &set
 }
 
+// re2FoldedWordRanges returns the ranges of RE2's \w with IgnoreCase: the ASCII
+// word characters and everything they fold to, which includes U+017F and
+// U+212A. The result is shared and must not be modified.
+var re2FoldedWordRanges = sync.OnceValue(func() []SingleRange {
+	set := ECMAWordClass().Copy()
+	set.addCaseEquivalences(RE2 | IgnoreCase)
+	return set.ranges
+})
+
+// addRE2FoldedWord adds \w, or its complement for \W and [:^word:], with
+// IgnoreCase. The ranges are already closed under case folding, so the caller
+// must not fold them again. The complement is added as ranges, not with the
+// negate flag, so the set can still be merged with others in an alternation.
+func (c *CharSet) addRE2FoldedWord(negate bool) {
+	ranges := re2FoldedWordRanges()
+	if negate {
+		c.addRanges(appendECMAComplement(nil, ranges))
+	} else {
+		c.addRanges(ranges)
+	}
+}
+
 func (c *CharSet) addSubtraction(sub *CharSet) {
 	c.sub = sub
 }
@@ -912,7 +1024,7 @@ func (c *CharSet) addNamedASCII(name string, negate bool) bool {
 	case "cntrl":
 		rs = []SingleRange{{0, 0x1f}, {0x7f, 0x7f}}
 	case "digit":
-		c.addDigit(false, negate)
+		rs = []SingleRange{{'0', '9'}}
 	case "graph":
 		rs = []SingleRange{{'!', '~'}}
 	case "lower":
@@ -922,7 +1034,7 @@ func (c *CharSet) addNamedASCII(name string, negate bool) bool {
 	case "punct": //[!-/:-@[-`{-~]
 		rs = []SingleRange{{'!', '/'}, {':', '@'}, {'[', '`'}, {'{', '~'}}
 	case "space":
-		c.addSpace(true, false, negate)
+		rs = []SingleRange{{'\t', '\r'}, {' ', ' '}}
 	case "upper":
 		rs = []SingleRange{{'A', 'Z'}}
 	case "word":

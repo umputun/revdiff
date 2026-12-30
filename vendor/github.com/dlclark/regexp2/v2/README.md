@@ -143,6 +143,10 @@ katakana := regexp2.MustCompile(`\p{Katakana}+`)
 notEmoji := regexp2.MustCompile(`\P{Emoji}+`)
 ```
 
+The [named blocks of .NET](https://learn.microsoft.com/dotnet/standard/base-types/character-classes-in-regular-expressions#supported-named-blocks) are supported there as well, for example `\p{IsGreek}` or `\p{IsCJKUnifiedIdeographs}`. Unlike `\p{Greek}`, which is the script, a block is a fixed range of characters. The names are case-sensitive, as in .NET.
+
+Outside ECMAScript mode, `\p{Any}` matches any character, and a leading `^` negates the class, as in RE2 and PCRE. For example, `\p{^L}` is equivalent to `\P{L}`. ECMAScript behavior is unchanged: with the `Unicode` option, `\p{Any}` is supported, but `\p{^L}` is invalid.
+
 Outside `ECMAScript|Unicode` mode, `regexp2` also supports Unicode property selection syntax in the form `\p{property=value}`. Property and value aliases are matched loosely: case, hyphens, and underscores are ignored. For example, `\p{GCB=RI}`, `\p{grapheme_cluster_break=regional_indicator}`, and `\p{grapheme-cluster-break=regional-indicator}` all refer to the same class.
 
 Valid property names and aliases come from Unicode 17.0.0 [`PropertyAliases.txt`](https://www.unicode.org/Public/17.0.0/ucd/PropertyAliases.txt). Valid property values and aliases come from Unicode 17.0.0 [`PropertyValueAliases.txt`](https://www.unicode.org/Public/17.0.0/ucd/PropertyValueAliases.txt). The generated tables use Unicode 17.0.0 data from [`DerivedCoreProperties.txt`](https://www.unicode.org/Public/17.0.0/ucd/DerivedCoreProperties.txt), [`emoji/emoji-data.txt`](https://www.unicode.org/Public/17.0.0/ucd/emoji/emoji-data.txt), [`auxiliary/GraphemeBreakProperty.txt`](https://www.unicode.org/Public/17.0.0/ucd/auxiliary/GraphemeBreakProperty.txt), [`auxiliary/WordBreakProperty.txt`](https://www.unicode.org/Public/17.0.0/ucd/auxiliary/WordBreakProperty.txt), and [`auxiliary/SentenceBreakProperty.txt`](https://www.unicode.org/Public/17.0.0/ucd/auxiliary/SentenceBreakProperty.txt) for the package-local properties whose data changes more frequently than the Go standard library tables.
@@ -272,9 +276,11 @@ The default mode uses .NET-style syntax and matching features subject to the [co
 * add support for python-style named backreferences (e.g. `(?P=name)`)
 * change singleline behavior for `$` to only match end of string (like RE2) (see [#24](https://github.com/dlclark/regexp2/issues/24))
 * change the character classes `\d` `\s` and `\w` to match the same characters as RE2. NOTE: if you also use the `ECMAScript` option then this will change the `\s` character class to match ECMAScript instead of RE2.  ECMAScript allows more whitespace characters in `\s` than RE2 (but still fewer than the the default behavior).
+* change the word boundaries `\b` and `\B` to use only the ASCII word characters `[0-9A-Za-z_]`, as RE2 does. This holds with `IgnoreCase` and `Unicode` too: a case-insensitive `\w` can also match `ſ` (U+017F) and `K` (U+212A) through case folding, as in Go's `regexp`, but `\b` and `\B` never treat them as word characters. If you also use the `ECMAScript` option then `\b` and `\B` follow ECMAScript instead.
 * allow character escape sequences to have defaults. For example, by default `\_` isn't a known character escape and will fail to compile, but in RE2 mode it will match the literal character `_`
 * support RE2-style literal quoting with `\Q...\E`
 * support possessive quantifiers (`*+`, `++`, `?+`, and `{m,n}+`) as a regexp2 extension
+* support the RE2 ungreedy flag `(?U)`, which swaps greedy and lazy quantifiers. Without `RE2`, or with both `RE2` and `ECMAScript`, `U` keeps its meaning as the Unicode option. Lowercase `u` is always the Unicode option.
  
 ```go
 re := regexp2.MustCompile(`Your RE2-compatible pattern`, regexp2.RE2)
