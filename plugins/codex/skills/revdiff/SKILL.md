@@ -50,7 +50,7 @@ The script resolves the history dir from `$REVDIFF_HISTORY_DIR` (default `~/.con
 
 The history file is also the recovery path when a review is cut short by a lost connection: on signal termination (a SIGHUP from a dropped SSH/tmux client, or a SIGTERM) revdiff saves the current annotations to history — never the `-o` output — so `read-latest-history.sh` still recovers them.
 
-The script never finds a `--stdin` review: revdiff saves those in the `stdin` subdirectory of the history dir, with the header `path: stdin`. To recover one, read the newest `.md` file there that has this header. Reviews from other sessions land in the same place, so use it only when its `# Review:` time is after this review was launched and its annotations name files from the reviewed diff. If either is unclear, ask the user.
+The script never finds a `--stdin` review: revdiff saves those in the `stdin` subdirectory of the history dir, with the header `path: stdin`. To recover one, go through the `.md` files there with this header, newest first. Skip those saved before this review was launched and those with no annotation on a file from the reviewed diff, as far as you know either. Reviews from other sessions land in the same place and nothing in the file tells them apart, so show the user the entry's time and annotations and process them only after the user confirms they belong to this review. If they belong to another review, go on to the next entry.
 
 ## Opening an In-Session Review
 
