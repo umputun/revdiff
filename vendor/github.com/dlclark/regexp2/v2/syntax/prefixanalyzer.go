@@ -131,7 +131,7 @@ func tryFindFirstCharClass(node *RegexNode, ccIn **CharSet) int {
 
 	// Zero-width elements.  These don't contribute to the starting set, so return null to indicate a caller
 	// should keep looking past them.
-	case NtEmpty, NtResetCapture, NtNothing, NtBol, NtEol, NtBoundary, NtNonboundary, NtECMABoundary, NtNonECMABoundary,
+	case NtEmpty, NtResetCapture, NtNothing, NtBol, NtEol, NtBoundary, NtNonboundary, NtECMABoundary, NtASCIIBoundary, NtNonECMABoundary, NtNonASCIIBoundary,
 		NtBeginning, NtStart, NtEndZ, NtEnd, NtUpdateBumpalong, NtPosLook, NtNegLook:
 		return -1
 
@@ -142,7 +142,7 @@ func tryFindFirstCharClass(node *RegexNode, ccIn **CharSet) int {
 	// Loops.  Like groups, these are mostly pass-through: if the child fails, then the whole operation needs
 	// to fail, and if the child is nullable, then the loop is as well.  However, if the child succeeds but
 	// the loop has a lower bound of 0, then the loop is still nullable.
-	case NtLoop, NtLazyloop:
+	case NtLoop, NtLazyloop, NtNestedloop:
 		val := tryFindFirstCharClass(node.Children[0], ccIn)
 		if val <= 0 || node.M != 0 {
 			return val
@@ -194,11 +194,11 @@ func tryFindFirstCharClass(node *RegexNode, ccIn **CharSet) int {
 		}
 		start := tryFindFirstCharClass(node.Children[branchStart], ccIn)
 		next := tryFindFirstCharClass(node.Children[branchStart+1], ccIn)
-		if start == -1 || next == -1 {
-			return -1
-		}
 		if start == 0 || next == 0 {
 			return 0
+		}
+		if start == -1 || next == -1 {
+			return -1
 		}
 		return 1
 
@@ -333,7 +333,7 @@ func tryFindPrefix(node *RegexNode, vsb *bytes.Buffer) bool {
 		return count == node.N && !rtl
 
 	// Loop of a node
-	case NtLoop, NtLazyloop:
+	case NtLoop, NtLazyloop, NtNestedloop:
 		if node.M <= 0 {
 			return false
 		}
@@ -367,7 +367,7 @@ func tryFindPrefix(node *RegexNode, vsb *bytes.Buffer) bool {
 		return tryFindPrefix(node.Children[0], vsb)
 
 	// Zero-width anchors and assertions
-	case NtBol, NtEol, NtBoundary, NtECMABoundary, NtNonboundary, NtNonECMABoundary, NtBeginning,
+	case NtBol, NtEol, NtBoundary, NtECMABoundary, NtASCIIBoundary, NtNonboundary, NtNonECMABoundary, NtNonASCIIBoundary, NtBeginning,
 		NtStart, NtEndZ, NtEnd, NtEmpty, NtUpdateBumpalong, NtPosLook, NtNegLook:
 		return true
 	}
@@ -498,7 +498,7 @@ func findPrefixesCore(node *RegexNode, res *[]*bytes.Buffer, ignoreCase bool) bo
 			continue
 
 		// Zero-width anchors and assertions don't impact a prefix and may be skipped over.
-		case NtBol, NtEol, NtBoundary, NtECMABoundary, NtNonboundary, NtNonECMABoundary,
+		case NtBol, NtEol, NtBoundary, NtECMABoundary, NtASCIIBoundary, NtNonboundary, NtNonECMABoundary, NtNonASCIIBoundary,
 			NtBeginning, NtStart, NtEndZ, NtEnd, NtEmpty, NtUpdateBumpalong,
 			NtPosLook, NtNegLook:
 			return true
@@ -622,7 +622,7 @@ func findPrefixesCore(node *RegexNode, res *[]*bytes.Buffer, ignoreCase bool) bo
 			return true
 
 		// We can append any guaranteed iterations as if they were a concatenation.
-		case NtLoop, NtLazyloop:
+		case NtLoop, NtLazyloop, NtNestedloop:
 			if node.M > 0 {
 				// MaxPrefixLength here is somewhat arbitrary, as a single loop iteration could yield multiple chars
 				limit := maxPrefixLength
@@ -857,8 +857,8 @@ func tryFindRawFixedSets(node *RegexNode, res *[]FixedDistanceSet, distance *int
 			*distance += node.M
 			return true
 		}
-	case NtBeginning, NtBol, NtBoundary, NtECMABoundary, NtEmpty, NtResetCapture, NtEnd, NtEndZ, NtEol,
-		NtNonboundary, NtNonECMABoundary, NtUpdateBumpalong,
+	case NtBeginning, NtBol, NtBoundary, NtECMABoundary, NtASCIIBoundary, NtEmpty, NtResetCapture, NtEnd, NtEndZ, NtEol,
+		NtNonboundary, NtNonECMABoundary, NtNonASCIIBoundary, NtUpdateBumpalong,
 		NtStart, NtNegLook, NtPosLook:
 		// Zero-width anchors and assertions.  In theory, for PositiveLookaround and NegativeLookaround we could also
 		// investigate them and use the learned knowledge to impact the generated sets, at least for lookaheads.
@@ -868,7 +868,7 @@ func tryFindRawFixedSets(node *RegexNode, res *[]FixedDistanceSet, distance *int
 	case NtAtomic, NtGroup, NtCapture:
 		return tryFindRawFixedSets(node.Children[0], res, distance, thorough)
 
-	case NtLazyloop, NtLoop:
+	case NtLazyloop, NtLoop, NtNestedloop:
 		if node.M > 0 {
 			// This effectively only iterates the loop once.  If deemed valuable,
 			// it could be updated in the future to duplicate the found results
@@ -1309,7 +1309,7 @@ func findRequiredLandmarkChain(node *RegexNode) *RequiredLandmarkChain {
 func isLandmarkAnchor(t NodeType) bool {
 	switch t {
 	case NtBeginning, NtBol, NtStart, NtEndZ, NtEnd, NtEol,
-		NtBoundary, NtNonboundary, NtECMABoundary, NtNonECMABoundary:
+		NtBoundary, NtNonboundary, NtECMABoundary, NtASCIIBoundary, NtNonECMABoundary, NtNonASCIIBoundary:
 		return true
 	default:
 		return false
@@ -1465,7 +1465,7 @@ func findLeadingPositiveLookahead(node *RegexNode) (*RegexNode, bool) {
 			return node, false
 
 		case NtBol, NtEol, NtBeginning, NtStart, NtEndZ, NtEnd,
-			NtBoundary, NtECMABoundary, NtNegLook, NtEmpty:
+			NtBoundary, NtECMABoundary, NtASCIIBoundary, NtNegLook, NtEmpty:
 			return nil, true
 
 		case NtAtomic, NtCapture:

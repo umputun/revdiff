@@ -134,6 +134,13 @@ const (
 	// clears capture M before an iteration, with backtracking restore.
 	// Unlike a reference or balancing group, this does not observe its value.
 	NtResetCapture NodeType = 48
+	// \b and \B with the RE2 word characters, which are always [0-9A-Za-z_]
+	// regardless of IgnoreCase and Unicode.
+	NtASCIIBoundary    NodeType = 49
+	NtNonASCIIBoundary NodeType = 50
+	// A loop like NtLoop or NtLazyloop over a single character loop, as in (?:a{2,4})+. They can't be
+	// merged, because that would change the order in which backtracking tries the lengths.
+	NtNestedloop NodeType = 51
 )
 
 func newRegexNode(t NodeType, opt RegexOptions) *RegexNode {
@@ -193,11 +200,7 @@ func nodeWithCaseConversion(n *RegexNode) *RegexNode {
 
 	if n.Ch > 0 {
 		ch := n.Ch
-		folds := unicode.IsLower(ch) || unicode.IsUpper(ch)
-		if n.Options&ECMAScript != 0 {
-			folds = unicode.SimpleFold(ch) != ch
-		}
-		if folds {
+		if unicode.SimpleFold(ch) != ch {
 			set := &CharSet{}
 			set.addChar(ch)
 			set.addCaseEquivalences(n.Options)
@@ -347,7 +350,7 @@ func (n *RegexNode) finalOptimize() *RegexNode {
 				node = node.Children[0]
 				continue
 			} else if node.N == math.MaxInt32 &&
-				((node.T == NtOneloop || node.T == NtOneloopatomic || node.T == NtNotoneloop || node.T == NtNotoneloopatomic || node.T == NtSetloop || node.T == NtSetloopatomic) ||
+				((node.T == NtNestedloop && node.M > 0) || (node.T == NtOneloop || node.T == NtOneloopatomic || node.T == NtNotoneloop || node.T == NtNotoneloopatomic || node.T == NtSetloop || node.T == NtSetloopatomic) ||
 					((node.T == NtOnelazy || node.T == NtNotonelazy || node.T == NtSetlazy) && !atomicByAncestry)) {
 
 				if node.Parent != nil && node.Parent.T == NtConcatenate {
@@ -451,6 +454,16 @@ func (node *RegexNode) processNode(subsequent *RegexNode) {
 			node.makeLoopAtomic()
 		}
 
+	case NtNestedloop:
+		// As with a lazy loop, only the longest match can be followed by something that doesn't overlap.
+		if merged := node.asMergedLoop(); merged != nil && merged.canBeMadeAtomic(subsequent, false, true) {
+			if merged.T >= NtOnelazy {
+				merged.T -= NtOnelazy - NtOneloop
+			}
+			merged.makeLoopAtomic()
+			*node = *merged
+		}
+
 	case NtAlternate, NtBackRefCond, NtExprCond:
 		// In the case of alternation, we can't change the alternation node itself
 		// based on what comes after it (at least not with more complicated analysis
@@ -469,6 +482,34 @@ func (node *RegexNode) processNode(subsequent *RegexNode) {
 		}
 
 	}
+}
+
+// hasUniformASCIIWordness reports whether the characters of set are either all
+// or all not in [0-9A-Za-z_]. An RE2 \b never holds between two characters of
+// such a set. It only compares ranges and answers false when they don't settle
+// it, because looking at the individual characters is far too slow.
+func hasUniformASCIIWordness(set *CharSet) bool {
+	words, nonWords := ECMAWordClass().ranges, NotECMAWordClass().ranges
+	if set.negate {
+		// The ranges are what the set excludes. A negated set also matches
+		// runes outside 0..MaxRune, which are not word characters, so it can
+		// only be uniform if it excludes every word character.
+		return rangesCover(set.ranges, words)
+	}
+	// Categories add characters that the ranges say nothing about.
+	return len(set.categories) == 0 && (rangesCover(words, set.ranges) || rangesCover(nonWords, set.ranges))
+}
+
+// rangesCover reports whether every range of inner lies within a range of outer.
+func rangesCover(outer, inner []SingleRange) bool {
+	for _, in := range inner {
+		if !slices.ContainsFunc(outer, func(out SingleRange) bool {
+			return out.First <= in.First && in.Last <= out.Last
+		}) {
+			return false
+		}
+	}
+	return true
 }
 
 func (n *RegexNode) reduce() *RegexNode {
@@ -783,7 +824,7 @@ func (n *RegexNode) hasOnlyIntrinsicallyAtomicBranches() bool {
 func (n *RegexNode) isIntrinsicallyAtomic() bool {
 	switch n.T {
 	case NtOne, NtNotone, NtSet, NtMulti, NtRef, NtGrapheme,
-		NtBol, NtEol, NtBoundary, NtNonboundary, NtECMABoundary, NtNonECMABoundary,
+		NtBol, NtEol, NtBoundary, NtNonboundary, NtECMABoundary, NtASCIIBoundary, NtNonECMABoundary, NtNonASCIIBoundary,
 		NtBeginning, NtStart, NtEndZ, NtEnd, NtNothing, NtEmpty, NtUpdateBumpalong, NtResetCapture,
 		NtOneloopatomic, NtNotoneloopatomic, NtSetloopatomic,
 		NtPosLook, NtNegLook, NtAtomic:
@@ -992,7 +1033,7 @@ func (n *RegexNode) canBeMadeAtomic(subsequent *RegexNode, iterateNullableSubseq
 			if subsequent.T == NtConcatenate || subsequent.T == NtCapture ||
 				subsequent.T == NtAtomic ||
 				(subsequent.T == NtPosLook && subsequent.Options&RightToLeft == 0) ||
-				((subsequent.T == NtLoop || subsequent.T == NtLazyloop) && subsequent.M > 0) {
+				((subsequent.T == NtLoop || subsequent.T == NtLazyloop || subsequent.T == NtNestedloop) && subsequent.M > 0) {
 				subsequent = subsequent.Children[0]
 				continue
 			}
@@ -1059,7 +1100,10 @@ func (n *RegexNode) canBeMadeAtomic(subsequent *RegexNode, iterateNullableSubseq
 				(subsequent.IsNotoneloopFamily() && subsequent.M == 0 && n.Ch == subsequent.Ch) ||
 				(subsequent.IsSetloopFamily() && subsequent.M == 0 && !subsequent.Set.CharIn(n.Ch)) ||
 				(subsequent.T == NtBoundary && n.M > 0 && IsWordChar(n.Ch)) ||
-				(subsequent.T == NtECMABoundary && n.M > 0 && IsECMAWordCharWithOptions(subsequent.Options, n.Ch)) {
+				(subsequent.T == NtECMABoundary && n.M > 0 && IsECMAWordCharWithOptions(subsequent.Options, n.Ch)) ||
+				// Both neighbors of each position backtracking gives back are n.Ch, which is a word
+				// character or not, so an RE2 \b never holds there.
+				(subsequent.T == NtASCIIBoundary && n.M > 0) {
 				goto end
 			}
 
@@ -1094,7 +1138,8 @@ func (n *RegexNode) canBeMadeAtomic(subsequent *RegexNode, iterateNullableSubseq
 			if (subsequent.IsOneloopFamily() && subsequent.M == 0 && !n.Set.CharIn(subsequent.Ch)) ||
 				(subsequent.IsSetloopFamily() && subsequent.M == 0 && !subsequent.Set.MayOverlap(n.Set)) ||
 				(subsequent.T == NtBoundary && n.M > 0 && (n.Set.Equals(WordClass()) || n.Set.Equals(DigitClass()))) ||
-				(subsequent.T == NtECMABoundary && n.M > 0 && (n.Set.Equals(ECMAWordClass()) || n.Set.Equals(ECMADigitClass()))) {
+				(subsequent.T == NtECMABoundary && n.M > 0 && (n.Set.Equals(ECMAWordClass()) || n.Set.Equals(ECMADigitClass()))) ||
+				(subsequent.T == NtASCIIBoundary && n.M > 0 && hasUniformASCIIWordness(n.Set)) {
 				// The loop can be made atomic based on this subsequent node, but we'll need to evaluate the next one as well.
 				goto end
 			}
@@ -1618,6 +1663,9 @@ func (n *RegexNode) reduceConcatenationWithAdjacentLoops() {
 		nextNode := n.Children[next]
 
 		if currentNode.Options == nextNode.Options {
+			currentNode.mergeNextTo(nextNode)
+			nextNode.mergeNextTo(currentNode)
+
 			// Coalescing a loop with its same type
 			if ((currentNode.IsOneloopFamily() || currentNode.IsNotoneloopFamily()) && nextNode.T == currentNode.T && currentNode.Ch == nextNode.Ch) ||
 				(currentNode.IsSetloopFamily() && currentNode.T == nextNode.T && currentNode.Set.Equals(nextNode.Set)) {
@@ -2020,7 +2068,7 @@ func (n *RegexNode) ComputeMinLength() int {
 		NtOnelazy, NtOneloop, NtOneloopatomic, NtSetlazy, NtSetloop, NtSetloopatomic:
 		// One character repeated at least M times.
 		return n.M
-	case NtLazyloop, NtLoop:
+	case NtLazyloop, NtLoop, NtNestedloop:
 		// A node graph repeated at least M times.
 		return multiplyMinLength(n.M, n.Children[0].ComputeMinLength())
 	case NtAlternate:
@@ -2067,8 +2115,8 @@ func (n *RegexNode) ComputeMinLength() int {
 		// For groups, we just delegate to the sole child.
 		return n.Children[0].ComputeMinLength()
 	case NtEmpty, NtNothing, NtResetCapture,
-		NtBeginning, NtBol, NtBoundary, NtECMABoundary, NtEnd, NtEndZ, NtEol,
-		NtNonboundary, NtNonECMABoundary, NtStart, NtNegLook, NtPosLook, NtRef:
+		NtBeginning, NtBol, NtBoundary, NtECMABoundary, NtASCIIBoundary, NtEnd, NtEndZ, NtEol,
+		NtNonboundary, NtNonECMABoundary, NtNonASCIIBoundary, NtStart, NtNegLook, NtPosLook, NtRef:
 		// Nothing to match. In the future, we could potentially use Nothing to say that the min length
 		// is infinite, but that would require a different structure, as that would only apply if the
 		// Nothing match is required in all cases (rather than, say, as one branch of an alternation).
@@ -2094,7 +2142,7 @@ func (n *RegexNode) computeMaxLength() int {
 			return -1
 		}
 		return n.N
-	case NtLazyloop, NtLoop:
+	case NtLazyloop, NtLoop, NtNestedloop:
 		if n.N == math.MaxInt32 {
 			return -1
 		}
@@ -2161,8 +2209,8 @@ func (n *RegexNode) computeMaxLength() int {
 		// For groups, we just delegate to the sole child.
 		return n.Children[0].computeMaxLength()
 	case NtEmpty, NtNothing, NtUpdateBumpalong, NtResetCapture,
-		NtBeginning, NtBol, NtBoundary, NtECMABoundary, NtEnd, NtEndZ, NtEol,
-		NtNonboundary, NtNonECMABoundary, NtStart, NtNegLook, NtPosLook:
+		NtBeginning, NtBol, NtBoundary, NtECMABoundary, NtASCIIBoundary, NtEnd, NtEndZ, NtEol,
+		NtNonboundary, NtNonECMABoundary, NtNonASCIIBoundary, NtStart, NtNegLook, NtPosLook:
 		//zero-width
 		return 0
 
@@ -2198,6 +2246,8 @@ var typeStr = []string{
 	"UpdateBumpalong",
 	"Grapheme",
 	"ResetCapture",
+	"ASCIIBoundary", "NonASCIIBoundary",
+	"Nestedloop",
 }
 
 func (n *RegexNode) Description() string {
@@ -2241,7 +2291,7 @@ func (n *RegexNode) Description() string {
 	}
 
 	switch n.T {
-	case NtOneloop, NtNotoneloop, NtOnelazy, NtNotonelazy, NtSetloop, NtSetlazy, NtLoop, NtLazyloop,
+	case NtOneloop, NtNotoneloop, NtOnelazy, NtNotonelazy, NtSetloop, NtSetlazy, NtLoop, NtLazyloop, NtNestedloop,
 		NtOneloopatomic, NtNotoneloopatomic, NtSetloopatomic:
 
 		buf.WriteString("(Min = ")
@@ -2358,7 +2408,7 @@ func (n *RegexNode) TryGetOrdinalCaseInsensitiveString(childIndex int, exclusive
 			// anchors
 			(child.T == NtBeginning || child.T == NtBol || child.T == NtStart ||
 				// boundaries
-				child.T == NtBoundary || child.T == NtECMABoundary || child.T == NtNonboundary || child.T == NtNonECMABoundary ||
+				child.T == NtBoundary || child.T == NtECMABoundary || child.T == NtASCIIBoundary || child.T == NtNonboundary || child.T == NtNonECMABoundary || child.T == NtNonASCIIBoundary ||
 				// lookarounds
 				child.T == NtNegLook || child.T == NtPosLook ||
 				// logic
@@ -2487,7 +2537,7 @@ func (n *RegexNode) FindStartingLiteralNode(allowZeroWidth bool) *RegexNode {
 			case NtAtomic, NtConcatenate, NtCapture, NtGroup:
 				node = node.Children[0]
 				continue
-			case NtLoop, NtLazyloop:
+			case NtLoop, NtLazyloop, NtNestedloop:
 				node = node.Children[0]
 				continue
 			case NtPosLook:

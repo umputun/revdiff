@@ -99,6 +99,13 @@ const (
 	// Removes the last capture, if present, with backtracking restore.
 	// Operand 0 is the dense capture slot.
 	ResetCapture InstOp = 49
+	// \b and \B with the RE2 word characters, which are always [0-9A-Za-z_].
+	ASCIIBoundary    InstOp = 50
+	NonASCIIBoundary InstOp = 51
+	// A single character or set loop inside another loop, like (?:a{2,4})+, without captures.
+	// Operand 0 is the opcode of the inner loop, operand 1 its character or set, operands 2 and 3
+	// its min and max, and operands 4 and 5 the min and max of the outer loop.
+	Nestedloop InstOp = 52
 
 	// Modifiers for alternate modes
 
@@ -210,7 +217,7 @@ func opcodeBacktracks(op InstOp) bool {
 	switch op {
 	case Oneloop, Notoneloop, Setloop, Onelazy, Notonelazy, Setlazy, Lazybranch, Branchmark, Lazybranchmark,
 		Nullcount, Setcount, Branchcount, Lazybranchcount, Setmark, Capturemark, Getmark, Setjump, Backjump,
-		Forejump, Goto, ResetCapture:
+		Forejump, Goto, ResetCapture, Nestedloop:
 		return true
 
 	default:
@@ -222,7 +229,7 @@ func opcodeSize(op InstOp) int {
 	op &= Mask
 
 	switch op {
-	case Nothing, Bol, Eol, Boundary, Nonboundary, ECMABoundary, NonECMABoundary, Beginning, Start, EndZ,
+	case Nothing, Bol, Eol, Boundary, Nonboundary, ECMABoundary, NonECMABoundary, ASCIIBoundary, NonASCIIBoundary, Beginning, Start, EndZ,
 		End, Nullmark, Setmark, Getmark, Setjump, Backjump, Forejump, Stop, UpdateBumpalong, Grapheme:
 		return 1
 
@@ -233,6 +240,9 @@ func opcodeSize(op InstOp) int {
 	case Capturemark, Branchcount, Lazybranchcount, Onerep, Notonerep, Oneloop, Notoneloop, Onelazy, Notonelazy,
 		Setlazy, Setrep, Setloop, Oneloopatomic, Notoneloopatomic, Setloopatomic:
 		return 3
+
+	case Nestedloop:
+		return 7
 
 	default:
 		panic(fmt.Errorf("unexpected op code: %v", op))
@@ -255,6 +265,7 @@ var codeStr = []string{
 	"ECMABoundary", "NonECMABoundary",
 	"Oneloopatomic", "Notoneloopatomic", "Setloopatomic",
 	"Bumpalong", "Grapheme", "Dispatch", "ResetCapture",
+	"ASCIIBoundary", "NonASCIIBoundary", "Nestedloop",
 }
 
 func operatorDescription(op InstOp) string {
@@ -300,6 +311,10 @@ func (c *Code) OpcodeDescription(offset int) string {
 	case Set, Setrep, Setloop, Setlazy, Setloopatomic:
 		buf.WriteString("Set = ")
 		buf.WriteString(c.Sets[c.Codes[offset+1]].String())
+
+	case Nestedloop:
+		fmt.Fprintf(buf, "%s, Ch or Set = %d, Inner = {%d,%d}, Outer = {%d,%d}", operatorDescription(InstOp(c.Codes[offset+1])),
+			c.Codes[offset+2], c.Codes[offset+3], c.Codes[offset+4], c.Codes[offset+5], c.Codes[offset+6])
 
 	case Dispatch:
 		tableIndex := c.Codes[offset+1]
