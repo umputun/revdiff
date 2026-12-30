@@ -823,6 +823,44 @@ func TestHandleSourceEditorFinished_SkipsReloadWhenTreeSelectionChanged(t *testi
 	assert.Nil(t, model.nav.pendingHunkJump)
 }
 
+// guards against the edited file keeping its old diff when a directory row is selected.
+func TestHandleSourceEditorFinished_DirectoryRowSelected(t *testing.T) {
+	setup := func(t *testing.T) Model {
+		t.Helper()
+		files := []string{"pkg/a.go", "pkg/b.go"}
+		m := testModel(files, nil)
+		m.tree = testNewFileTree(files)
+		m.file.name = "pkg/a.go"
+		return m
+	}
+	selectDir := func(t *testing.T, m Model) {
+		t.Helper()
+		require.True(t, m.tree.SelectByVisibleRow(0))
+		require.Empty(t, m.tree.SelectedFile())
+	}
+	msg := sourceEditorFinishedMsg{fileName: "pkg/a.go", reloadAfterCleanExit: true}
+
+	t.Run("reloads the displayed file", func(t *testing.T) {
+		m := setup(t)
+		selectDir(t, m)
+		result, cmd := m.handleSourceEditorFinished(msg)
+		require.NotNil(t, cmd)
+		assert.Equal(t, "pkg/a.go", result.(Model).file.requestedPath)
+	})
+
+	t.Run("keeps the pending load of another file", func(t *testing.T) {
+		m := setup(t)
+		require.NotNil(t, m.requestFileDiff("pkg/b.go"))
+		selectDir(t, m)
+		beforeSeq := m.file.loadSeq
+		result, cmd := m.handleSourceEditorFinished(msg)
+		model := result.(Model)
+		assert.Nil(t, cmd)
+		assert.Equal(t, beforeSeq, model.file.loadSeq)
+		assert.Equal(t, "pkg/b.go", model.file.requestedPath)
+	})
+}
+
 func TestHandleDiffAction_OpenFileInEditor(t *testing.T) {
 	workDir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(workDir, "a.go"), []byte("one\ntwo\n"), 0o600))
