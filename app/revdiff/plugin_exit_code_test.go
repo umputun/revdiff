@@ -2839,6 +2839,60 @@ func TestSkillOutputFallbackSelectsOwnRecentFile(t *testing.T) {
 	})
 }
 
+func TestDetectRefDecision(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell scripts are not used on windows")
+	}
+	root := testRepoRoot(t)
+	scripts := map[string]string{
+		"claude": filepath.Join(root, ".claude-plugin", "skills", "revdiff", "scripts", "detect-ref.sh"),
+		"codex":  filepath.Join(root, "plugins", "codex", "skills", "revdiff", "scripts", "detect-ref.sh"),
+		"pi":     filepath.Join(root, "plugins", "pi", "scripts", "detect-ref.sh"),
+	}
+	tests := []struct {
+		name  string
+		tool  string
+		setup [][]string
+		want  []string
+	}{
+		{name: "git clean without a main branch asks", tool: "git",
+			setup: [][]string{{"init", "-q", "-b", "trunk"}, {"commit", "-q", "--allow-empty", "-m", "initial"}},
+			want:  []string{"main_branch: ", "suggested_ref: ", "needs_ask: true"}},
+		{name: "git clean feature branch compares with main", tool: "git",
+			setup: [][]string{{"init", "-q", "-b", "master"}, {"commit", "-q", "--allow-empty", "-m", "initial"},
+				{"checkout", "-q", "-b", "feature"}},
+			want: []string{"main_branch: master", "suggested_ref: master", "needs_ask: false"}},
+		{name: "git without commits browses all files", tool: "git",
+			setup: [][]string{{"init", "-q", "-b", "trunk"}},
+			want:  []string{"main_branch: ", "suggested_ref: --all-files", "needs_ask: false"}},
+		{name: "jj clean without a main bookmark asks", tool: "jj",
+			setup: [][]string{{"git", "init", "."}},
+			want:  []string{"main_branch: ", "suggested_ref: ", "needs_ask: true"}},
+	}
+	for scriptName, script := range scripts {
+		for _, tc := range tests {
+			t.Run(scriptName+"/"+tc.name, func(t *testing.T) {
+				if _, err := exec.LookPath(tc.tool); err != nil {
+					t.Skipf("%s not found", tc.tool)
+				}
+				dir := t.TempDir()
+				env := map[string]string{"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
+					"GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}
+				for _, args := range tc.setup {
+					res := runTestCmd(t, cmdReq{dir: dir, name: tc.tool, args: args, env: env})
+					require.Equal(t, 0, res.code, res.stderr)
+				}
+				res := runTestCmd(t, cmdReq{dir: dir, name: "bash", args: []string{script}})
+				require.Equal(t, 0, res.code, res.stderr)
+				lines := strings.Split(res.stdout, "\n")
+				for _, want := range tc.want {
+					assert.Contains(t, lines, want)
+				}
+			})
+		}
+	}
+}
+
 func initHistoryRepo(t *testing.T, dir string) {
 	t.Helper()
 	require.NoError(t, os.MkdirAll(dir, 0o700))
@@ -3574,6 +3628,22 @@ async function testNeedsAskWithoutMainStops(): Promise<void> {
 	}
 }
 
+async function testCleanRepoWithoutMainStops(): Promise<void> {
+	const repo = initGitRepo();
+	try {
+		runGit(repo, ["branch", "-m", "main", "trunk"]);
+		const ctx = fakeCtx();
+		const launch = await detectSmartLaunch(ctx, repo);
+		testAssert(launch === undefined, "clean repo without a main branch should not launch an empty review");
+		testAssert(
+			ctx.ui.notifications.some((message: string) => message.includes("Could not determine a revdiff target")),
+			"clean repo without a main branch should notify a clear target error",
+		);
+	} finally {
+		rmSync(repo, { recursive: true, force: true });
+	}
+}
+
 async function testStagedSmartDetection(): Promise<void> {
 	const oldCwd = process.cwd();
 	const mainRepo = initGitRepo();
@@ -3620,6 +3690,7 @@ await testPiExitStopsRunningReview();
 await testArgumentResolution();
 await testRefLikePathArgKeepsRef();
 await testNeedsAskWithoutMainStops();
+await testCleanRepoWithoutMainStops();
 await testStagedSmartDetection();
 console.log("pi extension executable behavior ok");
 `

@@ -661,7 +661,7 @@ function detectSmartRefFallback(cwd: string): SmartDetectResult | undefined {
 
 	if (isMain) {
 		suggestedRef = hasUncommitted ? "" : "HEAD~1";
-	} else if (hasUncommitted) {
+	} else if (hasUncommitted || !mainBranch) {
 		needsAsk = true;
 	} else {
 		suggestedRef = mainBranch;
