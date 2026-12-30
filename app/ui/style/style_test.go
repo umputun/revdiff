@@ -77,7 +77,7 @@ func TestNormalizeColors(t *testing.T) {
 		c := Colors{
 			Accent: "aaaaaa", Border: "bbbbbb", Normal: "cccccc", Muted: "dddddd",
 			SelectedFg: "111111", SelectedBg: "222222", Annotation: "333333",
-			CursorFg: "444444", CursorBg: "555555",
+			CursorFg: "444444", CursorBg: "555555", CursorLineBg: "565656",
 			AddFg: "666666", AddBg: "777777", RemoveFg: "888888", RemoveBg: "999999",
 			WordAddBg: "aabbcc", WordRemoveBg: "ddeeff",
 			ModifyFg: "112233", ModifyBg: "445566",
@@ -94,6 +94,7 @@ func TestNormalizeColors(t *testing.T) {
 		assert.Equal(t, "#333333", c.Annotation)
 		assert.Equal(t, "#444444", c.CursorFg)
 		assert.Equal(t, "#555555", c.CursorBg)
+		assert.Equal(t, "#565656", c.CursorLineBg)
 		assert.Equal(t, "#666666", c.AddFg)
 		assert.Equal(t, "#777777", c.AddBg)
 		assert.Equal(t, "#888888", c.RemoveFg)

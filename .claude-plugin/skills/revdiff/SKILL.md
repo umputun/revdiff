@@ -138,6 +138,8 @@ Pass `--word-diff` when the change is mostly small edits inside existing lines (
 
 Pass `--wrap --wrap-hang` when the user asks for wrapped markdown lists, task items and quotes to line up under their own text. The hang applies to markdown files only; `w` still toggles wrap during the review.
 
+Pass `--color-cursor-line-bg=#rrggbb` only when the user asks to highlight the whole cursor line in a specific color. It has no effect with a theme selected; the color then goes in the theme file.
+
 **When the review target is a repository other than the current working directory** (the change spans several repos, or the user names a repo path), launch once per repository and pass `--dir=<abs-path>` to the launcher. `<abs-path>` must be absolute: the shell does not expand `~` after `--dir=`. Run the Step 1 ref detection from inside that directory: `(cd <abs-path> && ${CLAUDE_SKILL_DIR}/scripts/detect-ref.sh)`. Relative paths in the other arguments (e.g. `--only`) resolve from `<abs-path>`, and the returned annotation paths are relative to that repository.
 
 Pass `--start-at-change` only when the user explicitly asks for that cursor preference; never infer it automatically.

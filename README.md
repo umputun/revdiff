@@ -485,7 +485,7 @@ revdiff --dump-theme > ~/.config/revdiff/themes/my-custom
 **Creating custom themes** — two approaches:
 
 1. **From current colors:** customize individual colors in your config file or via `--color-*` flags, then dump the resolved result as a theme: `revdiff --dump-theme > ~/.config/revdiff/themes/my-custom`
-2. **From scratch:** copy a bundled theme and edit it directly — each file defines all 23 color keys plus `chroma-style` in INI format:
+2. **From scratch:** copy a bundled theme under a new name and edit it. A theme requires `chroma-style` and 16 color keys; eight more colors are optional:
 
 ```ini
 # name: my-custom
@@ -493,7 +493,7 @@ revdiff --dump-theme > ~/.config/revdiff/themes/my-custom
 chroma-style = dracula
 color-accent = #bd93f9
 color-border = #6272a4
-...all 23 color keys...
+...remaining colors...
 ```
 
 Set a default theme in the config file:
@@ -514,7 +514,9 @@ auto-theme-light = catppuccin-latte
 
 **Contributing themes** — community themes live in the `themes/gallery/` directory. See [themes/README.md](themes/README.md) for the contribution guide, format requirements, and validation instructions.
 
-**Precedence:** When `--theme` is set, it takes over completely — all 23 color fields and chroma-style are overwritten by the theme, ignoring any `--color-*` flags or env vars. Without `--theme`: built-in defaults → config file → env vars → CLI flags. `--theme` + `--no-colors` prints a warning and applies the theme.
+**Precedence:** When `--theme` is set, it takes over completely — all 24 color fields and chroma-style are overwritten by the theme, ignoring any `--color-*` flags or env vars. Without `--theme`: built-in defaults → config file → env vars → CLI flags. `--theme` + `--no-colors` prints a warning and applies the theme.
+
+**Cursor line:** set `color-cursor-line-bg` to highlight the code area of the line under the diff cursor, on every wrapped row. Unchanged lines get this color; added, removed and modified lines keep their own color, moved slightly toward the text color. With a theme selected, set it in the theme file. If the theme omits it, the highlight is off even if you set it in the config, the environment or on the command line.
 
 <details>
 <summary>Color customization flags (click to expand)</summary>
@@ -532,6 +534,7 @@ All color options accept hex values (`#rrggbb`) and have corresponding `REVDIFF_
 | `--color-annotation` | Annotation text and markers | `#ffd700` |
 | `--color-cursor-fg` | Cursor indicator color | `#bbbb44` |
 | `--color-cursor-bg` | Cursor indicator background | terminal default |
+| `--color-cursor-line-bg` | Cursor line background, also lightens or darkens changed lines under the cursor | not set, only the indicator marks the line |
 | `--color-add-fg` | Added line text | `#87d787` |
 | `--color-add-bg` | Added line background | `#123800` |
 | `--color-remove-fg` | Removed line text | `#ff8787` |

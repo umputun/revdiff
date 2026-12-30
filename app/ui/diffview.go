@@ -423,11 +423,14 @@ func (m Model) renderFileAnnotationHeader(b *strings.Builder, fileComment string
 // renderDiffLine writes a single styled diff line (with cursor highlight) to the builder.
 // when wrap mode is active, long lines are broken at word boundaries with ↪ continuation markers.
 func (m Model) renderDiffLine(b *strings.Builder, idx int, dl diff.DiffLine) {
+	isCursor := m.isCursorLine(idx)
+	if isCursor {
+		m.resolver = m.resolver.CursorLine()
+	}
+
 	lineContent, textContent, hasHighlight := m.prepareLineContent(idx, dl)
 	textContent = m.applyIntraLineHighlight(idx, dl.ChangeType, textContent)
 	isSearchMatch := m.search.matchSet[idx]
-
-	isCursor := m.isCursorLine(idx)
 
 	// wrap mode: break long lines at word boundaries (dividers are short, skip them)
 	if m.modes.wrap && dl.ChangeType != diff.ChangeDivider {

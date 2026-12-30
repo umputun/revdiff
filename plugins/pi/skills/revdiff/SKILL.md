@@ -119,6 +119,7 @@ Behavior:
 - When recent agent work created new untracked files, include `--untracked` so those files appear in the review tree.
 - When the change is mostly small edits inside existing lines (renames, signature changes, partial-line refactors), include `--word-diff` so the changed words are highlighted; skip it for changes that mostly add or remove whole blocks.
 - When the user asks for wrapped markdown lists and quotes to line up under their own text, include `--wrap --wrap-hang`; the hang applies to markdown files only.
+- When the user asks to highlight the whole cursor line in a specific color, include `--color-cursor-line-bg=#rrggbb`; with a theme selected it has no effect and the color goes in the theme file.
 - Include `--filter-unreviewed` only when the user asks for the tree limited to files not marked reviewed; `F` toggles the same filter during the review.
 - Include `--cross-file-motion` only when the user asks for cursor motion to continue into adjacent files.
 - Include `--stop-at-annotations` only when the user asks for `[` and `]` to also stop at annotations outside hunks.

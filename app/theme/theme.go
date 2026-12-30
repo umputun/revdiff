@@ -13,12 +13,12 @@ import (
 // defaultThemeName is the name of the built-in default theme.
 const defaultThemeName = "revdiff"
 
-// colorKeys is the ordered list of all 23 recognized color keys matching ini-name tags.
+// colorKeys is the ordered list of all 24 recognized color keys matching ini-name tags.
 var colorKeys = []string{
 	"color-accent", "color-border", "color-normal", "color-muted",
 	"color-selected-fg", "color-selected-bg",
 	"color-annotation",
-	"color-cursor-fg", "color-cursor-bg",
+	"color-cursor-fg", "color-cursor-bg", "color-cursor-line-bg",
 	"color-add-fg", "color-add-bg",
 	"color-remove-fg", "color-remove-bg",
 	"color-word-add-bg", "color-word-remove-bg",
@@ -29,10 +29,9 @@ var colorKeys = []string{
 }
 
 // optionalColorKeys lists color keys that may be omitted from theme files.
-// these correspond to CLI flags with no default value (terminal background is used instead,
-// and StatusFg falls back to MutedFg).
 var optionalColorKeys = map[string]bool{
 	"color-cursor-bg":      true,
+	"color-cursor-line-bg": true,
 	"color-tree-bg":        true,
 	"color-diff-bg":        true,
 	"color-word-add-bg":    true,

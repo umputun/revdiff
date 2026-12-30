@@ -472,19 +472,22 @@ revdiff --dump-theme > ~/.config/revdiff/themes/my-custom</code></div>
         <p>Two approaches:</p>
         <ol>
             <li><strong>From current colors:</strong> customize individual colors via config or <code>--color-*</code> flags, then dump: <code>revdiff --dump-theme > ~/.config/revdiff/themes/my-custom</code></li>
-            <li><strong>From scratch:</strong> copy a bundled theme and edit directly. Each file defines all 23 color keys plus <code>chroma-style</code> in INI format:</li>
+            <li><strong>From scratch:</strong> copy a bundled theme under a new name and edit it. A theme requires <code>chroma-style</code> and 16 color keys; eight more colors are optional:</li>
         </ol>
         <div class="code-block"><code><span class="code-comment"># name: my-custom</span>
 <span class="code-comment"># description: custom color scheme</span>
 chroma-style = dracula
 color-accent = #bd93f9
 color-border = #6272a4
-<span class="code-comment">...all 23 color keys...</span></code></div>
+<span class="code-comment">...remaining colors...</span></code></div>
         <h3>Community themes</h3>
         <p>Community-contributed themes live in the <code>themes/gallery/</code> directory of the repository. See the <a href="https://github.com/umputun/revdiff/blob/master/themes/README.md">theme contribution guide</a> for format requirements and validation instructions.</p>
         <h3>Precedence</h3>
         <p>Without <code>--theme</code>: built-in defaults &rarr; config file &rarr; env vars &rarr; CLI flags.</p>
-        <p>When <code>--theme</code> is set, it takes over completely: all 23 color fields and chroma-style are overwritten, ignoring any <code>--color-*</code> flags or env vars. <code>--theme</code> + <code>--no-colors</code> prints a warning and applies the theme.</p>
+        <p>When <code>--theme</code> is set, it takes over completely: all 24 color fields and chroma-style are overwritten, ignoring any <code>--color-*</code> flags or env vars. <code>--theme</code> + <code>--no-colors</code> prints a warning and applies the theme.</p>
+
+        <h3>Cursor line</h3>
+        <p>Set <code>color-cursor-line-bg</code> to highlight the code area of the line under the diff cursor, on every wrapped row. Unchanged lines get this color; added, removed and modified lines keep their own color, moved slightly toward the text color. With a theme selected, set it in the theme file. If the theme omits it, the highlight is off even if you set it in the config, the environment or on the command line.</p>
 
         <h2 id="colors">Color customization</h2>
         <p>All color options accept hex values (<code>#rrggbb</code>) and have <code>REVDIFF_COLOR_*</code> env vars.</p>
@@ -500,6 +503,7 @@ color-border = #6272a4
                 <tr><td><code>--color-annotation</code></td><td>Annotation text and markers</td><td><code>#ffd700</code></td></tr>
                 <tr><td><code>--color-cursor-fg</code></td><td>Cursor indicator color</td><td><code>#bbbb44</code></td></tr>
                 <tr><td><code>--color-cursor-bg</code></td><td>Cursor indicator background</td><td>terminal default</td></tr>
+                <tr><td><code>--color-cursor-line-bg</code></td><td>Cursor line background, also lightens or darkens changed lines under the cursor</td><td>not set, only the indicator marks the line</td></tr>
                 <tr><td><code>--color-add-fg/bg</code></td><td>Added line text / background</td><td><code>#87d787</code> / <code>#123800</code></td></tr>
                 <tr><td><code>--color-remove-fg/bg</code></td><td>Removed line text / background</td><td><code>#ff8787</code> / <code>#4D1100</code></td></tr>
                 <tr><td><code>--color-word-add-bg</code></td><td>Intra-line word-diff add background</td><td>auto-derived from add-bg</td></tr>

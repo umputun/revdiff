@@ -391,7 +391,9 @@ func (m Model) handleWheelDebounce(msg wheelDebounceMsg) (tea.Model, tea.Cmd) {
 // j-landing semantics).
 func (m Model) clickTree(y int) (tea.Model, tea.Cmd) {
 	row := y - m.treeTopRow()
+	focus := m.layout.focus
 	m.layout.focus = paneTree
+	m.repaintOnFocusChange(focus)
 	if m.file.mdTOC != nil {
 		if !m.file.mdTOC.SelectByVisibleRow(row) {
 			return m, nil

@@ -438,3 +438,55 @@ func TestResolver_StyleKeyInfoBox(t *testing.T) {
 		assert.NotEqual(t, "x", rendered, "plain info box should still have border decoration")
 	})
 }
+
+func TestResolver_CursorLine(t *testing.T) {
+	c := fullColorsForTesting
+	c.CursorLineBg = "#3c3836"
+	r := NewResolver(c)
+	row := r.CursorLine()
+
+	t.Run("unchanged line gets the cursor line background", func(t *testing.T) {
+		want := ansiColor("#3c3836", 48)
+		assert.Equal(t, want, string(row.LineBg(diff.ChangeContext)))
+		assert.Equal(t, want, string(row.IndicatorBg(diff.ChangeContext)))
+		assert.Equal(t, lipgloss.Color("#3c3836"), row.LineStyle(diff.ChangeContext, false).GetBackground())
+		assert.Equal(t, lipgloss.Color("#3c3836"), row.LineStyle(diff.ChangeContext, true).GetBackground())
+	})
+
+	t.Run("change backgrounds move toward the text color", func(t *testing.T) {
+		bg := func(hex string) string { return ansiColor(blend(hex, c.Normal, cursorLineBlend), 48) }
+		assert.Equal(t, bg(c.AddBg), string(row.LineBg(diff.ChangeAdd)))
+		assert.Equal(t, bg(c.RemoveBg), string(row.LineBg(diff.ChangeRemove)))
+		assert.Equal(t, bg(c.ModifyBg), string(row.Color(ColorKeyModifyLineBg)))
+		assert.Equal(t, bg(c.WordAddBg), string(row.WordDiffBg(diff.ChangeAdd)))
+		assert.Equal(t, bg(c.WordRemoveBg), string(row.WordDiffBg(diff.ChangeRemove)))
+		assert.NotEqual(t, r.LineBg(diff.ChangeAdd), row.LineBg(diff.ChangeAdd))
+	})
+
+	t.Run("gutters, dividers, pane and search keep their colors", func(t *testing.T) {
+		assert.Equal(t, r.Style(StyleKeyLineNumber).GetBackground(), row.Style(StyleKeyLineNumber).GetBackground())
+		assert.Empty(t, string(row.LineBg(diff.ChangeDivider)))
+		assert.Equal(t, r.Color(ColorKeyDiffPaneBg), row.Color(ColorKeyDiffPaneBg))
+		assert.Equal(t, r.Color(ColorKeySearchBg), row.Color(ColorKeySearchBg))
+	})
+
+	t.Run("base resolver is not affected", func(t *testing.T) {
+		base := NewResolver(fullColorsForTesting)
+		assert.Empty(t, string(r.LineBg(diff.ChangeContext)))
+		assert.Equal(t, base.LineBg(diff.ChangeAdd), r.LineBg(diff.ChangeAdd))
+		assert.Equal(t, base.Style(StyleKeyLineContext), r.Style(StyleKeyLineContext))
+	})
+
+	t.Run("derived word-diff background is blended, not derived again", func(t *testing.T) {
+		sc := sparseColorsForTesting
+		sc.CursorLineBg = "3c3836"
+		want := blend(shiftLightness(sc.AddBg, 0.08), sc.Normal, cursorLineBlend)
+		assert.Equal(t, ansiColor(want, 48), string(NewResolver(sc).CursorLine().WordDiffBg(diff.ChangeAdd)))
+	})
+
+	t.Run("unset color and plain resolver return the resolver itself", func(t *testing.T) {
+		base := NewResolver(fullColorsForTesting)
+		assert.Equal(t, base, base.CursorLine())
+		assert.Equal(t, PlainResolver(), PlainResolver().CursorLine())
+	})
+}
