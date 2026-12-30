@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fullThemeColors returns all 23 color key=value lines for use in test theme strings.
 func fullThemeColors() string {
 	return `color-accent = #bd93f9
 color-border = #6272a4
@@ -23,6 +22,7 @@ color-selected-bg = #44475a
 color-annotation = #f1fa8c
 color-cursor-fg = #282a36
 color-cursor-bg = #f8f8f2
+color-cursor-line-bg = #343746
 color-add-fg = #50fa7b
 color-add-bg = #2a4a2a
 color-remove-fg = #ff5555
@@ -40,13 +40,13 @@ color-search-bg = #f1fa8c
 `
 }
 
-// fullThemeColorsMap returns all 23 color key-value pairs as a map.
 func fullThemeColorsMap() map[string]string {
 	return map[string]string{
 		"color-accent": "#bd93f9", "color-border": "#6272a4", "color-normal": "#f8f8f2",
 		"color-muted": "#6272a4", "color-selected-fg": "#f8f8f2", "color-selected-bg": "#44475a",
 		"color-annotation": "#f1fa8c", "color-cursor-fg": "#282a36", "color-cursor-bg": "#f8f8f2",
-		"color-add-fg": "#50fa7b", "color-add-bg": "#2a4a2a", "color-remove-fg": "#ff5555",
+		"color-cursor-line-bg": "#343746",
+		"color-add-fg":         "#50fa7b", "color-add-bg": "#2a4a2a", "color-remove-fg": "#ff5555",
 		"color-remove-bg": "#4a2a2a", "color-word-add-bg": "#3a5a3a", "color-word-remove-bg": "#5a3a3a",
 		"color-modify-fg": "#ffb86c", "color-modify-bg": "#3a3a2a",
 		"color-tree-bg": "#21222c", "color-diff-bg": "#282a36", "color-status-fg": "#f8f8f2",
@@ -64,7 +64,7 @@ func TestParse_validTheme(t *testing.T) {
 	assert.Equal(t, "#bd93f9", th.Colors["color-accent"])
 	assert.Equal(t, "#6272a4", th.Colors["color-border"])
 	assert.Equal(t, "#f8f8f2", th.Colors["color-normal"])
-	assert.Len(t, th.Colors, 23)
+	assert.Len(t, th.Colors, 24)
 }
 
 func TestParse_authorAndBundled(t *testing.T) {
@@ -203,7 +203,7 @@ color-search-bg = #f1fa8c
 	th, err := NewCatalog("").parse(strings.NewReader(input))
 	require.NoError(t, err)
 	assert.Equal(t, "dracula", th.ChromaStyle)
-	assert.Len(t, th.Colors, 18) // 23 - 5 optional
+	assert.Len(t, th.Colors, 18)
 	assert.Empty(t, th.Colors["color-cursor-bg"])
 	assert.Empty(t, th.Colors["color-tree-bg"])
 	assert.Empty(t, th.Colors["color-diff-bg"])
@@ -229,6 +229,7 @@ func TestDump_Parse_roundtrip_withoutOptionalKeys(t *testing.T) {
 	// dump a theme without optional keys, then parse it back
 	colors := fullThemeColorsMap()
 	delete(colors, "color-cursor-bg")
+	delete(colors, "color-cursor-line-bg")
 	delete(colors, "color-tree-bg")
 	delete(colors, "color-diff-bg")
 	delete(colors, "color-word-add-bg")
@@ -283,8 +284,9 @@ func TestValidateHexColor(t *testing.T) {
 
 func TestOptionalColorKeys(t *testing.T) {
 	opt := NewCatalog("").OptionalColorKeys()
-	assert.Len(t, opt, 7)
+	assert.Len(t, opt, 8)
 	assert.True(t, opt["color-cursor-bg"])
+	assert.True(t, opt["color-cursor-line-bg"])
 	assert.True(t, opt["color-tree-bg"])
 	assert.True(t, opt["color-diff-bg"])
 	assert.True(t, opt["color-word-add-bg"])
@@ -308,7 +310,7 @@ func Test_load_validFile(t *testing.T) {
 	assert.Equal(t, "a test", th.Description)
 	assert.Equal(t, "monokai", th.ChromaStyle)
 	assert.Equal(t, "#bd93f9", th.Colors["color-accent"])
-	assert.Len(t, th.Colors, 23)
+	assert.Len(t, th.Colors, 24)
 }
 
 func Test_load_missingFile(t *testing.T) {

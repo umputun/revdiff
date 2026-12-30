@@ -230,7 +230,7 @@ routes through.
 
 Three main types:
 - **`Resolver`** — static and runtime style/color lookups. Methods: `Color()`, `Style()`,
-  `LineBg()`, `LineStyle()`, `WordDiffBg()`, `IndicatorBg()`
+  `LineBg()`, `LineStyle()`, `WordDiffBg()`, `IndicatorBg()`, `CursorLine()`
 - **`Renderer`** — compound ANSI rendering for elements that need raw ANSI (not lipgloss). Methods:
   `AnnotationInline()`, `DiffCursor()`, `StatusBarSeparator()`, `FileStatusMark()`,
   `FileReviewedMark()`, `FileAnnotationMark()`
@@ -368,7 +368,7 @@ File layout:
 Bundled themes: revdiff, catppuccin-mocha, catppuccin-latte, dracula, gruvbox, nord, solarized-dark.
 Community themes live in `themes/gallery/`.
 
-23 color keys mapped via `colorFieldPtrs()` in `app/revdiff/themes.go` — single source of truth for color
+24 color keys mapped via `colorFieldPtrs()` in `app/revdiff/themes.go` — single source of truth for color
 key to struct field mapping.
 
 ### app/annotation/ — annotation store
@@ -446,7 +446,7 @@ belong to the consumer.
   `highlight.Highlighter`
 - **`Blamer`** — `FileBlame()`; implemented by `diff.Git`, `diff.Hg`
 - **`styleResolver`** — `Color()`, `Style()`, `LineBg()`, `LineStyle()`, `WordDiffBg()`,
-  `IndicatorBg()`; implemented by `style.Resolver`
+  `IndicatorBg()`, `CursorLine()`; implemented by `style.Resolver`
 - **`styleRenderer`** — `AnnotationInline()`, `DiffCursor()`, `StatusBarSeparator()`,
   `FileStatusMark()`, `FileReviewedMark()`, `FileAnnotationMark()`; implemented by `style.Renderer`
 - **`sgrProcessor`** — `Reemit()`; implemented by `style.SGR`
@@ -629,7 +629,7 @@ User presses '?' / '@' / 'T' / 'P' / 'i'
 - **Keybindings**: `~/.config/revdiff/keybindings` (`map`/`unmap` format)
 - **History**: `~/.config/revdiff/history/` (auto-save dir)
 
-Theme precedence: `--theme` overwrites all 23 color fields + chroma-style, ignoring `--color-*`
+Theme precedence: `--theme` overwrites all 24 color fields + chroma-style, ignoring `--color-*`
 flags or env vars. Applied via `applyTheme()` in `app/revdiff/themes.go` which directly overwrites
 `opts.Colors.*` fields after `parseArgs()`.
 

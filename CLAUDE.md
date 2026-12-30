@@ -44,7 +44,7 @@ TUI for reviewing diffs, files, and documents with inline annotations, built wit
 - `no-ini:"true"` tag excludes fields from config file (used for --config, --dump-config, --dump-theme, --list-themes, --init-themes, --version)
 - Themes dir: `~/.config/revdiff/themes/` with 8 bundled themes, auto-created on first run
 - `--theme NAME` loads theme; `--dump-theme` exports resolved colors; `--list-themes` lists available; `--init-themes` re-creates bundled
-- Theme precedence: `--theme` overwrites all 23 color fields + chroma-style, ignoring `--color-*` flags or env vars
+- Theme precedence: `--theme` overwrites all 24 color fields + chroma-style, ignoring `--color-*` flags or env vars
 - Theme values applied via `applyTheme()` in `themes.go` which overwrites `opts.Colors.*` after `parseArgs()`. `colorFieldPtrs(opts)` is the single source of truth for color key → struct field mapping — adding a new color requires changes in `theme.go` colorKeys + options struct + `colorFieldPtrs()` in `themes.go`
 - Theme ownership split: `app/theme.Catalog` owns discovery/loading, `app/ui.ThemeCatalog` interface consumed by UI, `app/revdiff/themes.go` wires adapter composing catalog + config persistence
 - `ini-name` tags ensure config keys match CLI long flag names

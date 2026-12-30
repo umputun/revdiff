@@ -31,7 +31,7 @@ revdiff is a terminal-based UI for code review and document annotation. It displ
 - Stdin mode for piping arbitrary diff or text
 - Markdown TOC sidebar for document review
 - 8 bundled color themes plus a community theme gallery
-- 23 customizable color keys, full keybinding remapping
+- 24 customizable color keys, full keybinding remapping
 - Optional vim-motion preset for keybindings
 - Configurable chord (kitty-style) keybindings
 - Reload (R) to refresh the diff in place

@@ -5,14 +5,18 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/mattn/go-runewidth"
+	"github.com/muesli/termenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -2032,4 +2036,194 @@ func TestModel_StyledWrapMarkerHang(t *testing.T) {
 	m.cfg.noColors = true
 	assert.Equal(t, "\033[7m ↪ >   \033[27m", m.styledWrapMarker("", true, ">   "),
 		"no-colors search match reverses the hang with the marker")
+}
+
+var cursorLineColors = style.Colors{
+	Accent: "#5f87ff", Border: "#585858", Normal: "#ffffff", Muted: "#6c6c6c", Annotation: "#ffd700",
+	SelectedFg: "#ffffaf", SelectedBg: "#303030", CursorFg: "#bbbb44", CursorBg: "#010101", CursorLineBg: "#3c3836",
+	AddFg: "#87d787", AddBg: "#003200", RemoveFg: "#ff8787", RemoveBg: "#320000", ModifyFg: "#f5c542", ModifyBg: "#323200",
+	WordAddBg: "#006400", WordRemoveBg: "#640000", TreeBg: "#020202", DiffBg: "#030303",
+	SearchFg: "#1a1a1a", SearchBg: "#d7d700",
+}
+
+func colorModel(t *testing.T, colors style.Colors, lines []diff.DiffLine, idx int) Model {
+	t.Helper()
+	prev := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(prev) })
+
+	m := loadFileIntoModel(t, []string{"a.go", "b.go"}, map[string][]diff.DiffLine{"a.go": lines, "b.go": lines})
+	res := style.NewResolver(colors)
+	m.resolver, m.renderer = res, style.NewRenderer(res)
+	m.layout.focus = paneDiff
+	m.nav.diffCursor = idx
+	m.invalidateRenderCaches()
+	return m
+}
+
+func rowBackgrounds(t *testing.T, row string) []string {
+	t.Helper()
+	var res []string
+	bg := ""
+	for row != "" {
+		if !strings.HasPrefix(row, "\x1b[") {
+			_, size := utf8.DecodeRuneInString(row)
+			for range ansi.StringWidth(row[:size]) {
+				res = append(res, bg)
+			}
+			row = row[size:]
+			continue
+		}
+		end := strings.IndexByte(row, 'm')
+		require.Positive(t, end)
+		params := strings.Split(row[2:end], ";")
+		row = row[end+1:]
+		for i := 0; i < len(params); i++ {
+			switch params[i] {
+			case "", "0", "49":
+				bg = ""
+			case "38", "48":
+				require.Greater(t, len(params), i+4)
+				if params[i] == "48" {
+					var rgb [3]int
+					for j := range rgb {
+						n, err := strconv.Atoi(params[i+2+j])
+						require.NoError(t, err)
+						rgb[j] = n
+					}
+					bg = fmt.Sprintf("#%02x%02x%02x", rgb[0], rgb[1], rgb[2])
+				}
+				i += 4
+			}
+		}
+	}
+	return res
+}
+
+func TestModel_CursorLineBackground(t *testing.T) {
+	const pane, codeCol, codeEnd = "#030303", 11, 79
+	long := " " + strings.Repeat("word ", 40)
+	lines := []diff.DiffLine{
+		{OldNum: 1, NewNum: 1, Content: "ctx" + long, ChangeType: diff.ChangeContext},
+		{OldNum: 2, Content: "old" + long, ChangeType: diff.ChangeRemove},
+		{NewNum: 2, Content: "new" + long, ChangeType: diff.ChangeAdd},
+		{Content: "⋯ 5 lines ⋯", ChangeType: diff.ChangeDivider},
+		{OldNum: 8, Content: "gone" + long, ChangeType: diff.ChangeRemove},
+	}
+	wrap := func(m *Model) { m.modes.wrap = true }
+	scroll := func(m *Model) { m.layout.scrollX = 4 }
+	collapsed := func(m *Model) { m.modes.collapsed.enabled = true }
+	collapsedWrap := func(m *Model) { collapsed(m); wrap(m) }
+	search := func(m *Model) { m.search.term = "word"; m.search.matches = []int{2} }
+
+	tests := []struct {
+		name string
+		idx  int
+		set  func(m *Model)
+		want string
+	}{
+		{name: "context", idx: 0, want: "#3c3836"},
+		{name: "context wrapped", idx: 0, set: wrap, want: "#3c3836"},
+		{name: "context scrolled", idx: 0, set: scroll, want: "#3c3836"},
+		{name: "remove", idx: 1, want: "#471a1a"},
+		{name: "remove wrapped", idx: 1, set: wrap, want: "#471a1a"},
+		{name: "add", idx: 2, want: "#1a471a"},
+		{name: "add wrapped", idx: 2, set: wrap, want: "#1a471a"},
+		{name: "add scrolled", idx: 2, set: scroll, want: "#1a471a"},
+		{name: "divider keeps the pane background", idx: 3, want: pane},
+		{name: "collapsed modify", idx: 2, set: collapsed, want: "#47471a"},
+		{name: "collapsed modify wrapped", idx: 2, set: collapsedWrap, want: "#47471a"},
+		{name: "collapsed delete placeholder", idx: 4, set: collapsed, want: "#471a1a"},
+		{name: "collapsed delete placeholder in wrap mode", idx: 4, set: collapsedWrap, want: "#471a1a"},
+		{name: "collapsed search match keeps the search color", idx: 2,
+			set: func(m *Model) { collapsed(m); search(m) }, want: "#d7d700"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			render := func(colors style.Colors) (Model, []string) {
+				m := colorModel(t, colors, lines, tc.idx)
+				m.modes.lineNumbers = true
+				m.file.lineNumWidth = 4
+				if tc.set != nil {
+					tc.set(&m)
+				}
+				return m, strings.Split(m.renderDiff(), "\n")
+			}
+			m, rows := render(cursorLineColors)
+			unset := cursorLineColors
+			unset.CursorLineBg = ""
+			_, plain := render(unset)
+			require.Len(t, rows, len(plain))
+
+			first := slices.IndexFunc(rows, func(r string) bool { return strings.HasPrefix(ansi.Strip(r), "▶") })
+			require.GreaterOrEqual(t, first, 0)
+			height := m.hunkLineHeight(tc.idx, m.findHunks(), m.buildAnnotationSet())
+			for i, row := range rows {
+				if i < first || i >= first+height {
+					assert.Equal(t, plain[i], row, "row %d is not the cursor row", i)
+					continue
+				}
+				assert.Equal(t, strings.TrimRight(ansi.Strip(plain[i]), " "), strings.TrimRight(ansi.Strip(row), " "))
+				got, was := rowBackgrounds(t, row), rowBackgrounds(t, plain[i])
+				assert.Equal(t, was[:codeCol], got[:codeCol], "gutters keep their background")
+				if lines[tc.idx].ChangeType != diff.ChangeDivider {
+					require.GreaterOrEqual(t, len(got), codeEnd, "the background covers the full width")
+				}
+				if len(got) > codeEnd {
+					assert.Equal(t, []string{pane}, got[codeEnd:], "the overflow marker keeps the pane background")
+				}
+				for col, bg := range got[codeCol:min(len(got), codeEnd)] {
+					require.Equal(t, tc.want, bg, "row %d col %d", i, codeCol+col)
+				}
+			}
+		})
+	}
+}
+
+func TestModel_CursorLineKeepsWordDiffAndSearch(t *testing.T) {
+	lines := []diff.DiffLine{
+		{OldNum: 1, Content: "value one here", ChangeType: diff.ChangeRemove},
+		{NewNum: 1, Content: "value two here", ChangeType: diff.ChangeAdd},
+		{OldNum: 2, NewNum: 2, Content: "value three here", ChangeType: diff.ChangeContext},
+	}
+	tests := []struct {
+		name string
+		idx  int
+		set  func(m *Model)
+		want []string
+	}{
+		{name: "word-diff on add", idx: 1, set: func(m *Model) { m.modes.wordDiff = true; m.recomputeIntraRanges() },
+			want: []string{"#1a471a", "#1a741a", "#1a471a"}},
+		{name: "word-diff on remove", idx: 0, set: func(m *Model) { m.modes.wordDiff = true; m.recomputeIntraRanges() },
+			want: []string{"#471a1a", "#741a1a", "#471a1a"}},
+		{name: "search on add", idx: 1,
+			set:  func(m *Model) { m.search.term = "two"; m.search.matches = []int{1} },
+			want: []string{"#1a471a", "#d7d700", "#1a471a"}},
+		{name: "search on context", idx: 2,
+			set:  func(m *Model) { m.search.term = "three"; m.search.matches = []int{2} },
+			want: []string{"#3c3836", "#d7d700", "#3c3836"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m := colorModel(t, cursorLineColors, lines, tc.idx)
+			tc.set(&m)
+			row := strings.Split(m.renderDiff(), "\n")[tc.idx]
+			assert.Equal(t, tc.want, slices.Compact(rowBackgrounds(t, row)[1:]))
+		})
+	}
+}
+
+func TestModel_CursorLineFollowsThemeChange(t *testing.T) {
+	lines := []diff.DiffLine{{OldNum: 1, NewNum: 1, Content: "ctx", ChangeType: diff.ChangeContext}}
+	unset := cursorLineColors
+	unset.CursorLineBg = ""
+	m := colorModel(t, unset, lines, 0)
+	codeBg := func() string { return rowBackgrounds(t, strings.Split(m.renderDiff(), "\n")[0])[5] }
+	require.Equal(t, "#030303", codeBg())
+
+	m.applyTheme(ThemeSpec{Colors: cursorLineColors})
+	assert.Equal(t, "#3c3836", codeBg())
+
+	m.applyTheme(ThemeSpec{Colors: unset})
+	assert.Equal(t, "#030303", codeBg())
 }

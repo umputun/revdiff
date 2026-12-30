@@ -50,7 +50,7 @@ func testListThemeFiles(t *testing.T, dir string) []string {
 func TestApplyTheme(t *testing.T) {
 	optional := theme.NewCatalog("").OptionalColorKeys()
 
-	t.Run("overwrites all 23 fields and chroma-style", func(t *testing.T) {
+	t.Run("overwrites all 24 fields and chroma-style", func(t *testing.T) {
 		opts := options{}
 		opts.Colors.Accent = "#original"
 		opts.ChromaStyle = "original-style"
@@ -60,7 +60,7 @@ func TestApplyTheme(t *testing.T) {
 			Colors: map[string]string{
 				"color-accent": "#bd93f9", "color-border": "#6272a4", "color-normal": "#f8f8f2",
 				"color-muted": "#6272a4", "color-selected-fg": "#f8f8f2", "color-selected-bg": "#44475a",
-				"color-annotation": "#f1fa8c", "color-cursor-fg": "#f8f8f2", "color-cursor-bg": "#44475a",
+				"color-annotation": "#f1fa8c", "color-cursor-fg": "#f8f8f2", "color-cursor-bg": "#44475a", "color-cursor-line-bg": "#343746",
 				"color-add-fg": "#50fa7b", "color-add-bg": "#1a3a1a", "color-remove-fg": "#ff5555",
 				"color-remove-bg": "#3a1a1a", "color-word-add-bg": "#2a4a2a", "color-word-remove-bg": "#4a2a2a",
 				"color-modify-fg": "#ffb86c", "color-modify-bg": "#3a2a1a",
@@ -73,7 +73,6 @@ func TestApplyTheme(t *testing.T) {
 		// verify chroma-style
 		assert.Equal(t, "dracula", opts.ChromaStyle)
 
-		// verify all 23 color fields
 		assert.Equal(t, "#bd93f9", opts.Colors.Accent)
 		assert.Equal(t, "#6272a4", opts.Colors.Border)
 		assert.Equal(t, "#f8f8f2", opts.Colors.Normal)
@@ -83,6 +82,7 @@ func TestApplyTheme(t *testing.T) {
 		assert.Equal(t, "#f1fa8c", opts.Colors.Annotation)
 		assert.Equal(t, "#f8f8f2", opts.Colors.CursorFg)
 		assert.Equal(t, "#44475a", opts.Colors.CursorBg)
+		assert.Equal(t, "#343746", opts.Colors.CursorLineBg)
 		assert.Equal(t, "#50fa7b", opts.Colors.AddFg)
 		assert.Equal(t, "#1a3a1a", opts.Colors.AddBg)
 		assert.Equal(t, "#ff5555", opts.Colors.RemoveFg)
@@ -120,6 +120,7 @@ func TestApplyTheme(t *testing.T) {
 	t.Run("optional keys cleared when absent from theme", func(t *testing.T) {
 		opts := options{}
 		opts.Colors.CursorBg = "#111111"
+		opts.Colors.CursorLineBg = "#121212"
 		opts.Colors.TreeBg = "#222222"
 		opts.Colors.DiffBg = "#333333"
 		opts.Colors.WordAddBg = "#444444"
@@ -132,6 +133,7 @@ func TestApplyTheme(t *testing.T) {
 
 		assert.Equal(t, "#new-accent", opts.Colors.Accent)
 		assert.Empty(t, opts.Colors.CursorBg, "optional cursor-bg should be cleared when theme omits it")
+		assert.Empty(t, opts.Colors.CursorLineBg, "optional cursor-line-bg should be cleared when theme omits it")
 		assert.Empty(t, opts.Colors.TreeBg, "optional tree-bg should be cleared when theme omits it")
 		assert.Empty(t, opts.Colors.DiffBg, "optional diff-bg should be cleared when theme omits it")
 		assert.Empty(t, opts.Colors.WordAddBg, "optional word-add-bg should be cleared when theme omits it")
@@ -180,24 +182,25 @@ func TestListThemesOutput(t *testing.T) {
 }
 
 func TestCollectColors(t *testing.T) {
+	t.Setenv("REVDIFF_COLOR_CURSOR_LINE_BG", "")
 	opts, err := parseArgs(noConfigArgs(t))
 	require.NoError(t, err)
 	colors := collectColors(opts)
 	assert.Equal(t, "#D5895F", colors["color-accent"])
 	assert.Equal(t, "#585858", colors["color-border"])
 	assert.Equal(t, "#87d787", colors["color-add-fg"])
-	// 5 optional keys (cursor-bg, tree-bg, diff-bg, word-add-bg, word-remove-bg) have no default and are omitted
 	assert.Len(t, colors, 18)
 	assert.Empty(t, colors["color-cursor-bg"])
+	assert.Empty(t, colors["color-cursor-line-bg"])
 	assert.Empty(t, colors["color-tree-bg"])
 	assert.Empty(t, colors["color-diff-bg"])
 }
 
 func TestColorFieldPtrs(t *testing.T) {
-	t.Run("returns 23 entries", func(t *testing.T) {
+	t.Run("returns 24 entries", func(t *testing.T) {
 		opts := options{}
 		ptrs := colorFieldPtrs(&opts)
-		assert.Len(t, ptrs, 23)
+		assert.Len(t, ptrs, 24)
 	})
 
 	t.Run("pointers write to correct fields", func(t *testing.T) {
@@ -626,13 +629,41 @@ func TestThemeCatalog_PersistEmptyPath(t *testing.T) {
 	require.NoError(t, tc.Persist("dracula"), "empty config path should be a no-op")
 }
 
+func TestOptsToStyleColors_CursorLineBg(t *testing.T) {
+	const want = "#343746"
+	t.Run("flag", func(t *testing.T) {
+		opts, err := parseArgs(append(noConfigArgs(t), "--color-cursor-line-bg="+want))
+		require.NoError(t, err)
+		assert.Equal(t, want, optsToStyleColors(opts).CursorLineBg)
+	})
+	t.Run("env", func(t *testing.T) {
+		t.Setenv("REVDIFF_COLOR_CURSOR_LINE_BG", want)
+		opts, err := parseArgs(noConfigArgs(t))
+		require.NoError(t, err)
+		assert.Equal(t, want, optsToStyleColors(opts).CursorLineBg)
+	})
+	t.Run("config file", func(t *testing.T) {
+		cfg := filepath.Join(t.TempDir(), "config")
+		require.NoError(t, os.WriteFile(cfg, []byte("color-cursor-line-bg = "+want+"\n"), 0o600))
+		opts, err := parseArgs([]string{"--config=" + cfg})
+		require.NoError(t, err)
+		assert.Equal(t, want, optsToStyleColors(opts).CursorLineBg)
+	})
+	t.Run("unset", func(t *testing.T) {
+		t.Setenv("REVDIFF_COLOR_CURSOR_LINE_BG", "")
+		opts, err := parseArgs(noConfigArgs(t))
+		require.NoError(t, err)
+		assert.Empty(t, optsToStyleColors(opts).CursorLineBg)
+	})
+}
+
 func TestColorsFromTheme(t *testing.T) {
 	th := theme.Theme{
 		ChromaStyle: "dracula",
 		Colors: map[string]string{
 			"color-accent": "#bd93f9", "color-border": "#6272a4", "color-normal": "#f8f8f2",
 			"color-muted": "#6272a4", "color-selected-fg": "#f8f8f2", "color-selected-bg": "#44475a",
-			"color-annotation": "#f1fa8c", "color-cursor-fg": "#282a36", "color-cursor-bg": "#f8f8f2",
+			"color-annotation": "#f1fa8c", "color-cursor-fg": "#282a36", "color-cursor-bg": "#f8f8f2", "color-cursor-line-bg": "#343746",
 			"color-add-fg": "#50fa7b", "color-add-bg": "#2a4a2a", "color-remove-fg": "#ff5555",
 			"color-remove-bg": "#4a2a2a", "color-word-add-bg": "#3a5a3a", "color-word-remove-bg": "#5a3a3a",
 			"color-modify-fg": "#ffb86c", "color-modify-bg": "#3a3a2a", "color-tree-bg": "#21222c",
@@ -646,6 +677,7 @@ func TestColorsFromTheme(t *testing.T) {
 	assert.Equal(t, "#f8f8f2", colors.Normal)
 	assert.Equal(t, "#50fa7b", colors.AddFg)
 	assert.Equal(t, "#282a36", colors.DiffBg)
+	assert.Equal(t, "#343746", colors.CursorLineBg)
 	assert.Equal(t, "#3a5a3a", colors.WordAddBg)
 	assert.Equal(t, "#5a3a3a", colors.WordRemoveBg)
 }

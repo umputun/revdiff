@@ -68,6 +68,7 @@ type styleResolver interface {
 	LineStyle(change diff.ChangeType, highlighted bool) lipgloss.Style
 	WordDiffBg(change diff.ChangeType) style.Color
 	IndicatorBg(change diff.ChangeType) style.Color
+	CursorLine() style.Resolver
 }
 
 // styleRenderer is what Model needs for compound ANSI rendering operations.
@@ -1033,9 +1034,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.inConfirmDiscard {
 			return m.handleConfirmDiscardKey(msg)
 		}
-		return m.handleKeyWithFocusRepaint(msg)
+		return m.withFocusRepaint(m.handleKey(msg))
 	case tea.MouseMsg:
-		return m.handleMouse(msg)
+		return m.withFocusRepaint(m.handleMouse(msg))
 	case tea.WindowSizeMsg:
 		return m.handleResize(msg)
 	case filesLoadedMsg:
@@ -1083,13 +1084,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// handleKeyWithFocusRepaint restores the cursor for focus-only keys and preserves visible
-// file-list notices.
-func (m Model) handleKeyWithFocusRepaint(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	focus := m.layout.focus
-	result, cmd := m.handleKey(msg)
+// withFocusRepaint redraws the diff when the handled input moved focus between panes, because the
+// cursor row is drawn only under diff focus. a visible file-list notice stays on screen.
+func (m Model) withFocusRepaint(result tea.Model, cmd tea.Cmd) (tea.Model, tea.Cmd) {
 	next, ok := result.(Model)
-	if !ok || focus == paneDiff || next.layout.focus != paneDiff {
+	if !ok || next.layout.focus == m.layout.focus {
 		return result, cmd
 	}
 	if len(next.filesNotice) > 0 && slices.Equal(next.layout.viewport.lines, next.filesNotice) {
