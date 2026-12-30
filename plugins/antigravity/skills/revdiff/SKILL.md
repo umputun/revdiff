@@ -115,10 +115,10 @@ Pass the diff via `--stdin-file=PATH` (feeds the file to revdiff as `--stdin`). 
 The script outputs structured fields:
 - `branch`, `main_branch`, `is_main`, `has_uncommitted`, `has_staged_only`
 - `suggested_ref` — the ref to pass to revdiff (empty = uncommitted changes)
-- `use_staged` — if `true`, pass `--staged` to the launcher (staged-only changes detected)
+- `use_staged` — `true` when all changes are staged and nothing is unstaged
 - `needs_ask` — if `true`, ask the user before proceeding
 
-**When `use_staged: true`**, pass `--staged` to the launcher. This means all changes are in the index (staged) with nothing unstaged — without `--staged`, revdiff would show an empty diff.
+**When `use_staged: true`**, pass `--staged` for a review of uncommitted changes with no ref — without `--staged`, revdiff would show an empty diff. Leave it out of a branch comparison: that diff already includes the staged changes, and with `--staged` it would miss edits made later without staging them.
 
 **When `needs_ask: true` and `main_branch` is empty**, leave out the branch comparison: offer uncommitted changes when `has_uncommitted` is true, or ask for a ref or a file. `--staged` goes only with the uncommitted choice.
 
