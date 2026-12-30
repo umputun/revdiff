@@ -102,7 +102,7 @@ Pass the diff via `--stdin-file=PATH` (feeds the file to revdiff as `--stdin`). 
 **File review mode**: If `$ARGUMENTS` is a single token that points at a file on disk (e.g., `docs/plans/feature.md`, `/tmp/notes.txt`, `README.md`, `main.go`, `file.blah`), treat it as file review:
 - Decide with `test -f "$ARGUMENTS"` — if the file exists, it's file review mode
 - Also treat as file review if the token starts with `/` or `./`, or contains `/` and has a file extension (e.g., `src/app.go`), even when the file is not yet reachable from the current directory
-- Exception: a token that does not start with `/` or `./`, is not on disk, and resolves as a ref in the repository's VCS (`jj log -r`, else `git rev-parse --verify` or `hg log -r`), such as the branch `release/v1.2.3`, is a ref. So is a `..` or `...` range
+- Exception: a token that does not start with `/` or `./`, is not on disk, and resolves as a ref in the repository's VCS (`jj log -r`, else `git rev-parse --verify` or `hg log -r`), such as the branch `release/v1.2.3`, is a ref. So is a `..` or `...` range. If the ref check fails because the sandbox hides the repository (e.g. linked git worktree), repeat it with `BypassSandbox: true` before choosing file mode
 - Skip ref detection entirely
 - Go directly to Step 2 with `--only=<filepath>` (no ref argument)
 - Works both inside and outside a VCS repo — revdiff reads the file from disk as context-only
