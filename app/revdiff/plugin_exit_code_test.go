@@ -2850,6 +2850,7 @@ func TestDetectRefDecision(t *testing.T) {
 		"claude": filepath.Join(root, ".claude-plugin", "skills", "revdiff", "scripts", "detect-ref.sh"),
 		"codex":  filepath.Join(root, "plugins", "codex", "skills", "revdiff", "scripts", "detect-ref.sh"),
 		"pi":     filepath.Join(root, "plugins", "pi", "scripts", "detect-ref.sh"),
+		"agy":    filepath.Join(root, "plugins", "antigravity", "skills", "revdiff", "scripts", "detect-ref.sh"),
 	}
 	tests := []struct {
 		name  string
@@ -2864,6 +2865,16 @@ func TestDetectRefDecision(t *testing.T) {
 			setup: [][]string{{"init", "-q", "-b", "master"}, {"commit", "-q", "--allow-empty", "-m", "initial"},
 				{"checkout", "-q", "-b", "feature"}},
 			want: []string{"main_branch: master", "suggested_ref: master", "needs_ask: false"}},
+		{name: "git main branch only on the remote is compared as origin/main", tool: "git",
+			setup: [][]string{{"init", "-q", "-b", "feature"}, {"commit", "-q", "--allow-empty", "-m", "initial"},
+				{"update-ref", "refs/remotes/origin/main", "HEAD"},
+				{"symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"}},
+			want: []string{"main_branch: origin/main", "is_main: false", "suggested_ref: origin/main", "needs_ask: false"}},
+		{name: "git local main wins over the remote one", tool: "git",
+			setup: [][]string{{"init", "-q", "-b", "main"}, {"commit", "-q", "--allow-empty", "-m", "initial"},
+				{"update-ref", "refs/remotes/origin/main", "HEAD"},
+				{"symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"}, {"checkout", "-q", "-b", "feature"}},
+			want: []string{"main_branch: main", "is_main: false", "suggested_ref: main", "needs_ask: false"}},
 		{name: "git without commits browses all files", tool: "git",
 			setup: [][]string{{"init", "-q", "-b", "trunk"}},
 			want:  []string{"main_branch: ", "suggested_ref: --all-files", "needs_ask: false"}},

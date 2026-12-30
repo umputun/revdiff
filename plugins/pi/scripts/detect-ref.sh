@@ -44,6 +44,8 @@ detect_git() {
 
     if [ "$branch" = "$main_branch" ]; then
         is_main="true"
+    elif [ -n "$main_branch" ] && ! git show-ref --verify --quiet "refs/heads/$main_branch" 2>/dev/null; then
+        main_branch="origin/$main_branch" # a clone made with -b has no local main branch
     fi
 
     if [ -n "$(git status --porcelain 2>/dev/null)" ]; then
