@@ -106,6 +106,9 @@ jobs:
       - name: validate Codex marketplace manifests
         run: python3 .github/scripts/validate-codex-marketplace.py
 
+      - name: validate Antigravity plugin
+        run: python3 .github/scripts/validate-antigravity-plugin.py
+
       - name: shellcheck
         # pinned: the runner image's shellcheck drifts, and a `shellcheck disable=` written
         # against a newer local version can pass locally and fail here. SC2317 was split into

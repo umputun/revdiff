@@ -4,20 +4,20 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Documentation — revdiff | Code Review for AI Agents</title>
-    <meta name="description" content="revdiff documentation: installation, pi package, Claude Code plugin, Codex plugin, OpenCode integration, usage, configuration, themes, keybindings, and output format. Code review and plan review tool for AI coding sessions.">
+    <meta name="description" content="revdiff documentation: installation, pi package, Claude Code plugin, Codex plugin, Antigravity CLI plugin, OpenCode integration, usage, configuration, themes, keybindings, and output format. Code review and plan review tool for AI coding sessions.">
     <meta name="keywords" content="code review for ai agents, code review for claude code, plan review for claude code, revdiff docs, tui diff viewer documentation">
     <meta name="author" content="umputun">
     <link rel="canonical" href="https://revdiff.com/docs">
 
     <meta property="og:title" content="revdiff Documentation — Code Review for AI Agents">
-    <meta property="og:description" content="Complete reference for revdiff: usage, configuration, themes, keybindings, pi package, Claude Code plugin, Codex plugin, OpenCode integration, and output format.">
+    <meta property="og:description" content="Complete reference for revdiff: usage, configuration, themes, keybindings, pi package, Claude Code plugin, Codex plugin, Antigravity CLI plugin, OpenCode integration, and output format.">
     <meta property="og:type" content="article">
     <meta property="og:url" content="https://revdiff.com/docs">
     <meta property="og:image" content="https://revdiff.com/assets/screenshot.png">
 
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="revdiff Documentation">
-    <meta name="twitter:description" content="Complete reference for revdiff usage, configuration, themes, keybindings, pi package, Claude Code plugin, Codex plugin, and OpenCode integration.">
+    <meta name="twitter:description" content="Complete reference for revdiff usage, configuration, themes, keybindings, pi package, Claude Code plugin, Codex plugin, Antigravity CLI plugin, and OpenCode integration.">
     <meta name="twitter:image" content="https://revdiff.com/assets/screenshot.png">
 
     <link rel="icon" type="image/x-icon" href="assets/favicon.ico">
@@ -97,6 +97,9 @@
         <a href="#codex-skills">Skills</a>
         <a href="#codex-differences">Differences</a>
 
+        <h4>Antigravity CLI plugin</h4>
+        <a href="#antigravity-install">Installation</a>
+
         <h4>OpenCode integration</h4>
         <a href="#opencode-install">Installation</a>
         <a href="#opencode-usage">Usage</a>
@@ -108,7 +111,7 @@
 
     <main class="docs-content">
         <h1>Documentation</h1>
-        <p>Complete reference for revdiff usage, configuration, themes, keybindings, the pi package, the Claude Code plugin, the Codex plugin, and the OpenCode integration.</p>
+        <p>Complete reference for revdiff usage, configuration, themes, keybindings, the pi package, the Claude Code plugin, the Codex plugin, the Antigravity CLI plugin, and the OpenCode integration.</p>
 
         <h2 id="requirements">Requirements</h2>
         <p><code>git</code>, <code>hg</code> (Mercurial), or <code>jj</code> (Jujutsu) is used to generate diffs. VCS is optional when using <code>--only</code> for standalone file review or <code>--stdin</code> for scratch-buffer review. In colocated <code>git</code>+<code>jj</code> repositories, revdiff uses the <code>jj</code> working-copy model.</p>
@@ -386,7 +389,7 @@ revdiff --only=/tmp/draft-comment.md</code></div>
         <p>History auto-save is always on and silent &mdash; errors are logged to stderr, never fail the process. No history is saved on discard quit (<code>Q</code>) or when there are no annotations. For <code>--stdin</code> mode, files are saved under a <code>stdin/</code> subdirectory; for <code>--only</code> without git, the parent directory name is used instead of a repo name.</p>
         <p>The history file is also a crash-recovery save when the process is terminated by a signal &mdash; a SIGHUP from a dropped SSH or tmux client, or a SIGTERM. On a signal exit only the history file is written, never the <code>-o</code> output, because a signal is not the deliberate handoff that <code>q</code> and <code>O</code> perform. Recover the annotations the usual way &mdash; load the newest history file. A signal-delivered SIGTERM previously wrote the <code>-o</code> output; it no longer does.</p>
         <p>Override the directory with <code>--history-dir</code>, <code>REVDIFF_HISTORY_DIR</code> env var, or <code>history-dir</code> in the config file.</p>
-        <p>In the Claude Code and Codex plugins, you can also tell the agent to use a past review by saying things like &ldquo;locate my latest revdiff review&rdquo; or &ldquo;use the annotations from the review I just did in another terminal&rdquo;. The plugin reads the newest history file whose <code>path:</code> header names the current checkout (another checkout with the same directory name is skipped) via the helper script <code>read-latest-history.sh</code> and processes the annotations as if they had come from a fresh launcher call. This is useful for standalone revdiff runs outside the plugin, or when the live launcher output is unavailable (e.g., a broken custom launcher or a crashed agent).</p>
+        <p>In the Claude Code, Codex, and Antigravity CLI plugins, you can also tell the agent to use a past review by saying things like &ldquo;locate my latest revdiff review&rdquo; or &ldquo;use the annotations from the review I just did in another terminal&rdquo;. The plugin reads the newest history file whose <code>path:</code> header names the current checkout (another checkout with the same directory name is skipped) via the helper script <code>read-latest-history.sh</code> and processes the annotations as if they had come from a fresh launcher call. This is useful for standalone revdiff runs outside the plugin, or when the live launcher output is unavailable (e.g., a broken custom launcher or a crashed agent).</p>
 
         <!-- configuration -->
         <h2 id="config-file">Config file</h2>
@@ -772,7 +775,7 @@ why a pointer here??
 
 ## store.go:88 (-)
 explain what this lock protects</code></div>
-        <p>The answer comes back as a markdown document reopened in revdiff, with a TOC sidebar, so you can annotate the explanation itself to ask follow-ups. That loop repeats until you quit without annotating. Any code-change annotations from the same batch are held and applied afterwards. The Codex plugin behaves the same way; the Pi package and the OpenCode plugin classify questions too but answer them in chat.</p>
+        <p>The answer comes back as a markdown document reopened in revdiff, with a TOC sidebar, so you can annotate the explanation itself to ask follow-ups. That loop repeats until you quit without annotating. Any code-change annotations from the same batch are held and applied afterwards. The Codex and Antigravity CLI plugins behave the same way; the Pi package and the OpenCode plugin classify questions too but answer them in chat.</p>
 
         <h2 id="plugin-autodetect">Auto-detection</h2>
         <p>When no ref is provided, the plugin detects what to review automatically:</p>
@@ -833,6 +836,28 @@ codex plugin add revdiff-planning@revdiff</code></div>
             <li>The automatic hook falls back whenever <code>last_assistant_message</code> lacks a complete plan, then selects the last assistant message for the exact transcript, session, and turn; manual <code>/revdiff-plan</code> uses best-effort rollout discovery</li>
             <li>Scripts are portable copies from the Claude Code plugin, not symlinks</li>
         </ul>
+
+        <!-- antigravity cli plugin -->
+        <h2 id="antigravity-install">Antigravity CLI plugin</h2>
+        <p>revdiff ships with a <a href="https://antigravity.google/product/antigravity-cli/">Google Antigravity CLI</a> (<code>agy</code>) plugin providing <code>/revdiff:revdiff</code> (also triggered by plain <code>&ldquo;revdiff&rdquo;</code> prompts) with the same diff review and terminal overlay workflow as the Claude Code plugin.</p>
+        <div class="code-block"><code>agy plugin install https://github.com/umputun/revdiff/tree/master/plugins/antigravity</code></div>
+        <div class="code-block"><code>/revdiff:revdiff              <span class="code-comment"># auto-detect ref</span>
+/revdiff:revdiff HEAD~3 HEAD  <span class="code-comment"># review last 3 commits</span>
+/revdiff:revdiff --staged     <span class="code-comment"># review staged changes</span>
+/revdiff:revdiff all files    <span class="code-comment"># browse all tracked files</span></code></div>
+        <p>Antigravity treats exit code <code>10</code> as success-with-annotations and keeps captured output.</p>
+        <p><strong>Sandbox note:</strong> Antigravity's terminal sandbox blocks terminal sockets and <code>~/.config/revdiff/history</code> outside the workspace, so <code>launch-revdiff.sh</code> and <code>read-latest-history.sh</code> run outside the sandbox, and <code>detect-ref.sh</code> can run outside it too (e.g. for <code>--dir</code> outside the workspace or a linked git worktree). Normally, approve each unsandboxed run when Antigravity prompts &mdash; note that <code>agy</code>'s default <code>auto</code> mode may run them outside the sandbox without asking, even with no permanent rule configured. Optionally, to skip per-launch prompts, add permanent allow rules for the exact installed paths in <code>~/.gemini/antigravity-cli/settings.json</code>:</p>
+        <div class="code-block"><code>{
+  "permissions": {
+    "allow": [
+      "command(/home/&lt;you&gt;/.gemini/config/plugins/revdiff/skills/revdiff/scripts/launch-revdiff.sh)",
+      "command(/home/&lt;you&gt;/.gemini/config/plugins/revdiff/skills/revdiff/scripts/read-latest-history.sh)"
+    ]
+  }
+}</code></div>
+        <p>Replace <code>/home/&lt;you&gt;</code> with your home directory (e.g. <code>/Users/&lt;you&gt;</code> on macOS). Business and enterprise accounts use <code>unsandboxed(...)</code> with the same paths; personal accounts ignore <code>unsandboxed</code> rules.</p>
+        <p><strong>Warning:</strong> running without a prompt &mdash; whether via <code>agy</code>'s default <code>auto</code> mode, a permanent rule, or choosing &ldquo;Always Allow&rdquo; &mdash; lets the agent run <code>launch-revdiff.sh</code> outside the sandbox with any arguments, including <code>--post-flush-command</code> (which runs a shell command after a successful annotation flush, <code>O</code> by default) and <code>--dir</code> (which runs revdiff, and git with the target repository's own config, outside the sandbox in that directory).</p>
+        <p>Requirements: <code>revdiff</code> binary on <code>PATH</code> and a supported overlay terminal. Scripts and reference docs are portable copies from the Claude Code plugin, not symlinks.</p>
 
         <!-- opencode integration -->
         <h2 id="opencode-install">OpenCode integration</h2>

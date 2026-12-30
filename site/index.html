@@ -4,12 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>revdiff — Diff Review TUI for Claude Code & AI Agents</title>
-    <meta name="description" content="Terminal UI for reviewing diffs, plans, and documents with inline annotations. Ships as a Claude Code, Codex, and OpenCode plugin. Git, Mercurial, Jujutsu.">
+    <meta name="description" content="Terminal UI for reviewing diffs, plans, and documents with inline annotations. Ships as a Claude Code, Codex, Antigravity CLI, and OpenCode plugin. Git, Mercurial, Jujutsu.">
     <meta name="author" content="umputun">
     <link rel="canonical" href="https://revdiff.com/">
 
     <meta property="og:title" content="revdiff — Diff Review TUI for Claude Code & AI Agents">
-    <meta property="og:description" content="Terminal UI for reviewing diffs, plans, and documents with inline annotations. Ships as a Claude Code, Codex, and OpenCode plugin. Git, Mercurial, Jujutsu.">
+    <meta property="og:description" content="Terminal UI for reviewing diffs, plans, and documents with inline annotations. Ships as a Claude Code, Codex, Antigravity CLI, and OpenCode plugin. Git, Mercurial, Jujutsu.">
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://revdiff.com/">
     <meta property="og:image" content="https://revdiff.com/assets/screenshot.png">
@@ -17,7 +17,7 @@
 
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="revdiff — Diff Review TUI for Claude Code & AI Agents">
-    <meta name="twitter:description" content="Terminal UI for reviewing diffs, plans, and documents with inline annotations. Ships as a Claude Code, Codex, and OpenCode plugin. Git, Mercurial, Jujutsu.">
+    <meta name="twitter:description" content="Terminal UI for reviewing diffs, plans, and documents with inline annotations. Ships as a Claude Code, Codex, Antigravity CLI, and OpenCode plugin. Git, Mercurial, Jujutsu.">
     <meta name="twitter:image" content="https://revdiff.com/assets/screenshot.png">
 
     <script type="application/ld+json">
@@ -25,7 +25,7 @@
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
         "name": "revdiff",
-        "description": "TUI for reviewing diffs, files, and documents with inline annotations. Code review tool for AI agents - Claude Code, Codex, OpenCode, and pi.",
+        "description": "TUI for reviewing diffs, files, and documents with inline annotations. Code review tool for AI agents - Claude Code, Codex, Antigravity CLI, OpenCode, and pi.",
         "url": "https://revdiff.com",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "macOS, Linux",
@@ -56,7 +56,7 @@
                 "name": "What is revdiff?",
                 "acceptedAnswer": {
                     "@type": "Answer",
-                    "text": "revdiff is a terminal UI for reviewing diffs, files, and documents with inline annotations. It is designed as the human review layer for AI coding agents like Claude Code, Codex, and OpenCode: you annotate the diff, quit, and the structured annotations are passed back to the agent to apply fixes."
+                    "text": "revdiff is a terminal UI for reviewing diffs, files, and documents with inline annotations. It is designed as the human review layer for AI coding agents like Claude Code, Codex, Antigravity CLI, and OpenCode: you annotate the diff, quit, and the structured annotations are passed back to the agent to apply fixes."
                 }
             },
             {
@@ -240,6 +240,11 @@
                 <div class="feature-icon"><span class="glyph accent" aria-label="OpenCode integration">O</span></div>
                 <h3>OpenCode integration</h3>
                 <p>Launch revdiff from <a href="https://opencode.ai">OpenCode</a> via <code>/revdiff</code>. Automatically opens completed plans for review.</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon"><span class="glyph accent" aria-label="Antigravity CLI integration">A</span></div>
+                <h3>Antigravity CLI integration</h3>
+                <p>Install via <code>agy plugin install</code> and run <code>/revdiff:revdiff</code> in <a href="https://antigravity.google/product/antigravity-cli/">Google Antigravity CLI</a> with the same terminal overlay workflow.</p>
             </div>
             <div class="feature-card">
                 <div class="feature-icon"><span class="glyph accent">&para;</span></div>
@@ -457,6 +462,31 @@
                     <h3>Review</h3>
                     <div class="code-block"><code>/revdiff<br>/revdiff-plan</code></div>
                     <p>Same <code>/revdiff</code> workflow as Claude Code. <code>/revdiff-plan</code> extracts the last Codex response for annotation.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="plugin">
+    <div class="section-inner">
+        <h2>Antigravity CLI plugin</h2>
+        <p class="section-sub">Same diff review workflow for <a href="https://antigravity.google/product/antigravity-cli/">Google Antigravity CLI</a> (<code>agy</code>) sessions.</p>
+        <div class="plugin-flow">
+            <div class="flow-step">
+                <div class="flow-num">1</div>
+                <div class="flow-text">
+                    <h3>Install</h3>
+                    <div class="code-block"><code>agy plugin install https://github.com/umputun/revdiff/tree/master/plugins/antigravity</code></div>
+                    <p>See the <a href="/docs#antigravity-install">Antigravity CLI plugin guide</a> for sandbox approval settings.</p>
+                </div>
+            </div>
+            <div class="flow-step">
+                <div class="flow-num">2</div>
+                <div class="flow-text">
+                    <h3>Review</h3>
+                    <div class="code-block"><code>/revdiff:revdiff<br>/revdiff:revdiff HEAD~3 HEAD</code></div>
+                    <p>Same diff review workflow as Claude Code, invoked via <code>/revdiff:revdiff</code> or plain <code>&ldquo;revdiff&rdquo;</code> prompts.</p>
                 </div>
             </div>
         </div>
